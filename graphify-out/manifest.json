@@ -18,9 +18,9 @@
     "semantic_hash": ""
   },
   "IDABatchToolWinUI.csproj": {
-    "mtime": 1793080323.6407504,
-    "seen": 1793080699.1415086,
-    "ast_hash": "1e008830fc6a1d05631b67902529454c",
+    "mtime": 1796047017.3273227,
+    "seen": 1796047953.9236076,
+    "ast_hash": "446a58fd3841996a3634ff45f02fbd48",
     "semantic_hash": ""
   },
   "MainWindow.xaml": {
@@ -42,10 +42,10 @@
     "semantic_hash": "469d7054fb4ce0c777e178d62732d1ac"
   },
   "Models/PairRowViewModel.cs": {
-    "mtime": 1793025951.3479714,
-    "seen": 1793026571.838009,
-    "ast_hash": "8271e77f1fe0dd9cd6c0ac7627fa0241",
-    "semantic_hash": "8271e77f1fe0dd9cd6c0ac7627fa0241"
+    "mtime": 1796047088.728348,
+    "seen": 1796047953.9236581,
+    "ast_hash": "ae86841127f1f453abbe87f1a4f65516",
+    "semantic_hash": ""
   },
   "Models/ThreadCardViewModel.cs": {
     "mtime": 1793025951.3530278,
@@ -66,15 +66,15 @@
     "semantic_hash": ""
   },
   "Pages/DiffPage.xaml": {
-    "mtime": 1796042510.6292274,
-    "seen": 1796042789.3042395,
-    "ast_hash": "0974387aa1da14da278c54d85af6209c",
+    "mtime": 1796047602.369064,
+    "seen": 1796047953.9236782,
+    "ast_hash": "50c3333676bc4cbddeaf651d5726d4f9",
     "semantic_hash": ""
   },
   "Pages/DiffPage.xaml.cs": {
-    "mtime": 1796042511.0795617,
-    "seen": 1796042789.304242,
-    "ast_hash": "bca63542e0566204f1906aa2ad661e5b",
+    "mtime": 1796047623.4689238,
+    "seen": 1796047953.9236822,
+    "ast_hash": "22c6ec5ea26739cb439aefc289642c7a",
     "semantic_hash": ""
   },
   "Pages/SettingsPage.xaml": {
@@ -378,9 +378,9 @@
     "semantic_hash": ""
   },
   "version.txt": {
-    "mtime": 1796042315.5889542,
-    "seen": 1796042789.3045545,
-    "ast_hash": "d2836fdf415f394d6269ab0cd938e9b2",
+    "mtime": 1796047552.8426292,
+    "seen": 1796047953.9240549,
+    "ast_hash": "e6f98de8a8766244950feedf2e80a148",
     "semantic_hash": ""
   },
   "sfb-logo.png": {
@@ -420,9 +420,9 @@
     "semantic_hash": "b6f99b31d5dda42507904b1c34111224"
   },
   "Diff/DiaphoraService.cs": {
-    "mtime": 1796039891.1626382,
-    "seen": 1796040266.325261,
-    "ast_hash": "7e861e157ef1a433b312b253609cdba0",
+    "mtime": 1796047304.642722,
+    "seen": 1796047953.9235737,
+    "ast_hash": "23f13f6184675baa4fd797b79c799ebd",
     "semantic_hash": ""
   },
   "Diff/DiffJson.cs": {
@@ -450,9 +450,9 @@
     "semantic_hash": "e0270b10f4bed1240cb9354e8d0e3dc7"
   },
   "Diff/DiffProcessRunner.cs": {
-    "mtime": 1796039883.507168,
-    "seen": 1796040266.3252766,
-    "ast_hash": "42cc7bbe913b955664993eb25c8d397c",
+    "mtime": 1796047532.1271844,
+    "seen": 1796047953.923591,
+    "ast_hash": "0137a8bd48232b47f534c84b3dce5e53",
     "semantic_hash": ""
   },
   "Diff/ExportJsonService.cs": {
@@ -720,9 +720,15 @@
     "semantic_hash": ""
   },
   "tests/IDABatchToolWinUI.Tests/DiffProcessRunnerTests.cs": {
-    "mtime": 1796039899.8637614,
-    "seen": 1796040266.3255231,
-    "ast_hash": "79031fc75ad29e89bbf962393c698d61",
+    "mtime": 1796047525.9995327,
+    "seen": 1796047953.9239163,
+    "ast_hash": "9e2a9859319203ae2ac04c0056e740c0",
+    "semantic_hash": ""
+  },
+  "Models/DiffTaskViewModels.cs": {
+    "mtime": 1796047434.2411098,
+    "seen": 1796047953.9236498,
+    "ast_hash": "eeeda0b74996292ef9f273ba4f8bce79",
     "semantic_hash": ""
   }
 }

@@ -82,6 +82,11 @@ public sealed class DiaphoraService
         psi.Environment["DIAPHORA_SLOW_HEURISTICS"] = "0";
         psi.Environment["DIAPHORA_EXPERIMENTAL"] = "0";
         psi.Environment["DIAPHORA_UNRELIABLE"] = "0";
+        // Прогресс диф-фазы в stdout (в вендоре log() уходит в stdout только с этой
+        // переменной): «Matched X% of main binary functions (N out of M)» после
+        // каждой эвристики и «Current results: Best/Partial» - их разбирает
+        // DiffProcessRunner для пульса. Питон в пайпы пишет исправно (в отличие от idat).
+        psi.Environment["DIAPHORA_LOG_PRINT"] = "1";
 
         psi.ArgumentList.Add(_diaphoraPath);
         psi.ArgumentList.Add(db1);

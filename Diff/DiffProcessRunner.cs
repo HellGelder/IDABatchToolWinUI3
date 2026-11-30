@@ -27,15 +27,31 @@ public sealed class DiffProcessRunner
     private static readonly System.Text.RegularExpressions.Regex RemainingRe = new(
         @"remaining time ~(\d+):(\d+):(\d+)",
         System.Text.RegularExpressions.RegexOptions.Compiled);
+    // Диф-фаза (python, DIAPHORA_LOG_PRINT=1): сводка после каждой эвристики
+    private static readonly System.Text.RegularExpressions.Regex MatchedRe = new(
+        @"Matched ([\d.]+)% of main binary functions \((\d+) out of (\d+)\)",
+        System.Text.RegularExpressions.RegexOptions.Compiled);
+    private static readonly System.Text.RegularExpressions.Regex ResultsRe = new(
+        @"Current results: Best (\d+), Partial (\d+), Unreliable (\d+)",
+        System.Text.RegularExpressions.RegexOptions.Compiled);
 
     /// <summary>Прогресс экспорта Diaphora, разобранный из файла счётчиков
-    /// (DIAPHORA_PROGRESS_FILE, строки «Exported N out of M total»).</summary>
+    /// (DIAPHORA_PROGRESS_FILE, строки «Exported N out of M total») и из stdout
+    /// диф-фазы (Matched %/Current results - видны при DIAPHORA_LOG_PRINT=1).</summary>
     private sealed class ExportProgress
     {
         public int Done;            // экспортировано функций
         public int Total;           // всего функций
         public TimeSpan? Remaining; // оценка Diaphora «remaining time»
         public string LastLine = "";// последняя прочитанная строка файла - сигнал живости
+
+        // Диф-фаза: последний разобранный итог эвристики
+        public bool HasMatched;
+        public double MatchedPercent;
+        public int MatchedDone;
+        public int MatchedTotal;
+        public bool HasResults;
+        public int Best, Partial;
     }
 
     // События воркера пробрасываются колбэками (DiffWorker подписывает их на свои события).
@@ -174,10 +190,11 @@ public sealed class DiffProcessRunner
                     return new DiffProcResult(-1, await so, await se);
                 }
 
-                // Пульс: время и либо счётчики функций (экспорт), либо ОЗУ+БД (диф-фаза
-                // и начало экспорта, пока файла счётчиков ещё нет). WorkingSet64 - байты:
-                // делим на 1024^3 и подписываем ГБ (раньше делили на 1024^2, получая
-                // «МБ» с подписью «ГБ»).
+                // Пульс: время и либо счётчики функций (экспорт), либо итог эвристик
+                // диф-фазы («совпало X% (N/M), Best/Partial» - строки stdout при
+                // DIAPHORA_LOG_PRINT=1), либо ОЗУ+БД (диф-фаза до первого итога).
+                // WorkingSet64 - байты: делим на 1024^3 и подписываем ГБ (раньше
+                // делили на 1024^2, получая «МБ» с подписью «ГБ»).
                 var counters = progress.Total > 0 && progress.Done > 0;
                 var status = $"{phaseLabel} {(int)elapsed.TotalMinutes} мин";
                 if (counters)
@@ -186,6 +203,13 @@ public sealed class DiffProcessRunner
                               $"(осталось {Math.Max(0, progress.Total - progress.Done)})";
                     if (progress.Remaining is { } rem)
                         status += $", ~{(int)rem.TotalMinutes} мин";
+                }
+                else if (progress.HasMatched)
+                {
+                    status += $", совпало {progress.MatchedPercent:0.##}% " +
+                              $"({progress.MatchedDone}/{progress.MatchedTotal})";
+                    if (progress.HasResults)
+                        status += $", Best {progress.Best}/Partial {progress.Partial}";
                 }
                 else
                 {
@@ -237,10 +261,41 @@ public sealed class DiffProcessRunner
 
     private static void ParseExportProgress(string chunk, ExportProgress progress)
     {
-        if (ParseProgressLine(chunk) is not { } p) return;
-        progress.Done = p.Done;
-        progress.Total = p.Total;
-        progress.Remaining = p.Remaining;
+        if (ParseProgressLine(chunk) is { } p)
+        {
+            progress.Done = p.Done;
+            progress.Total = p.Total;
+            progress.Remaining = p.Remaining;
+        }
+
+        // Диф-фаза: берём ПОСЛЕДНЕЕ вхождение каждой строки в куске -
+        // в хвосте буфера может лежать несколько итогов подряд.
+        var matches = MatchedRe.Matches(chunk);
+        if (matches.Count > 0)
+        {
+            var m = matches[^1];
+            if (double.TryParse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture, out var pct) &&
+                int.TryParse(m.Groups[2].Value, out var done) &&
+                int.TryParse(m.Groups[3].Value, out var total) && total > 0)
+            {
+                progress.HasMatched = true;
+                progress.MatchedPercent = pct;
+                progress.MatchedDone = done;
+                progress.MatchedTotal = total;
+            }
+        }
+        var results = ResultsRe.Matches(chunk);
+        if (results.Count > 0)
+        {
+            var m = results[^1];
+            if (int.TryParse(m.Groups[1].Value, out var best) &&
+                int.TryParse(m.Groups[2].Value, out var partial))
+            {
+                progress.HasResults = true;
+                progress.Best = best;
+                progress.Partial = partial;
+            }
+        }
     }
 
     /// <summary>Разбор строки счётчиков экспорта Diaphora («Exported N function(s) out of
@@ -259,6 +314,35 @@ public sealed class DiffProcessRunner
             int.TryParse(r.Groups[3].Value, out var s))
             remaining = new TimeSpan(h, min, s);
         return (done, total, remaining);
+    }
+
+    /// <summary>Разбор строки итога эвристики диф-фазы («Matched X% of main binary
+    /// functions (N out of M)»). В куске stdout берётся последнее вхождение (итоги
+    /// идут по мере эвристик, свежий - в хвосте буфера). null - строки нет.</summary>
+    public static (double Percent, int Done, int Total)? ParseMatchedLine(string line)
+    {
+        var matches = MatchedRe.Matches(line);
+        if (matches.Count == 0) return null;
+        var m = matches[^1];
+        if (!double.TryParse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture, out var pct) ||
+            !int.TryParse(m.Groups[2].Value, out var done) ||
+            !int.TryParse(m.Groups[3].Value, out var total) || total <= 0)
+            return null;
+        return (pct, done, total);
+    }
+
+    /// <summary>Разбор строки сводки эвристики диф-фазы («Current results: Best N,
+    /// Partial M, Unreliable K»), последнее вхождение в куске. null - строки нет.</summary>
+    public static (int Best, int Partial, int Unreliable)? ParseResultsLine(string line)
+    {
+        var matches = ResultsRe.Matches(line);
+        if (matches.Count == 0) return null;
+        var m = matches[^1];
+        if (!int.TryParse(m.Groups[1].Value, out var best) ||
+            !int.TryParse(m.Groups[2].Value, out var partial) ||
+            !int.TryParse(m.Groups[3].Value, out var unreliable))
+            return null;
+        return (best, partial, unreliable);
     }
 
     /// <summary>Читает последнюю строку файла счётчиков экспорта (DIAPHORA_PROGRESS_FILE,

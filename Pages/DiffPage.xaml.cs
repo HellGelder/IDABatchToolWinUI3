@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using IDABatchToolWinUI.Models;
 using IDABatchToolWinUI.Services;
@@ -39,6 +40,21 @@ public sealed partial class DiffPage : Page
     private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _analyzeTimer;
     private int _analyzeGeneration;
 
+    // ── Дерево пар + встроенный мини-диспетчер задач сравнения ──
+    // Слева (дерево) - только выбор: PairRowViewModel (галка/имя/размер).
+    // Справа (диспетчер) - живая информация: DiffTaskRowViewModel, обновляется
+    // на месте (INPC); ItemsSource пересобирается только при смене состава
+    // или активности строк (иначе WinUI пересоздаёт контейнеры - рост памяти,
+    // тот же паттерн, что вылечен в TaskManagerWindow в 1.0.1.0).
+    private List<PairRowViewModel> _pairRows = new();
+    private readonly List<DiffTaskRowViewModel> _taskRows = new();  // канонический порядок скана
+    private readonly Dictionary<string, DiffTaskRowViewModel> _taskRowsByKey = new(StringComparer.Ordinal);
+    private string _lastTaskSignature = "";
+    private readonly Dictionary<string, bool> _treeExpanded = new(StringComparer.Ordinal);
+    private string _currentStage = "";
+    private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _procTimer;
+    private static readonly double CpuCores = Math.Max(1, Environment.ProcessorCount);
+
     public DiffPage(IConfigStore store)
     {
         InitializeComponent();
@@ -54,9 +70,10 @@ public sealed partial class DiffPage : Page
         // дальше каждое изменение сохраняется в config.yaml.
         AddAnalysisToggle.IsOn = _store.Current.DiffAddAnalysis;
         AddAnalysisToggle.Toggled += (_, _) => { UpdateAddAnalysisUi(); SaveAddAnalysisSetting(); };
-        EngineBindiff.Checked += (_, _) => UpdateAddAnalysisUi();
-        EngineDiaphora.Checked += (_, _) => UpdateAddAnalysisUi();
-        EngineBoth.Checked += (_, _) => UpdateAddAnalysisUi();
+        // Смена движка меняет и статусы колонок диспетчера (какие движки задействованы)
+        EngineBindiff.Checked += (_, _) => { UpdateAddAnalysisUi(); RefreshIdleTaskStatuses(); };
+        EngineDiaphora.Checked += (_, _) => { UpdateAddAnalysisUi(); RefreshIdleTaskStatuses(); };
+        EngineBoth.Checked += (_, _) => { UpdateAddAnalysisUi(); RefreshIdleTaskStatuses(); };
         UpdateAddAnalysisUi();
 
         // Подписки - один раз в конструкторе, чтобы при повторном показе
@@ -82,6 +99,13 @@ public sealed partial class DiffPage : Page
         _gitUiTimer.Interval = TimeSpan.FromMilliseconds(150);
         _gitUiTimer.IsRepeating = true;
         _gitUiTimer.Tick += (_, _) => FlushGitUiUpdates();
+
+        // Опрос живых процессов пар (CPU%, память, потоки ОС) - как в окне
+        // диспетчера анализа, только внутри вкладки.
+        _procTimer = DispatcherQueue.CreateTimer();
+        _procTimer.Interval = TimeSpan.FromMilliseconds(500);
+        _procTimer.IsRepeating = true;
+        _procTimer.Tick += (_, _) => PollTaskProcesses();
 
         Loaded += (_, _) =>
         {
@@ -162,9 +186,7 @@ public sealed partial class DiffPage : Page
 
     private void SetAllRowsSelected(bool selected)
     {
-        var rows = PairsListView.ItemsSource as List<PairRowViewModel>;
-        if (rows == null) return;
-        foreach (var r in rows) r.IsSelected = selected;
+        foreach (var r in _pairRows) r.IsSelected = selected;
         UpdateSelectedCount();
     }
 
@@ -201,12 +223,15 @@ public sealed partial class DiffPage : Page
         {
             MapStatusLabel.Text = "Укажите обе директории для анализа.";
             StartDiffButton.IsEnabled = false;
-            PairsListView.ItemsSource = null;
+            PairsTree.ItemsSource = null;
+            _pairRows = new List<PairRowViewModel>();
+            ClearTaskRows();
             return;
         }
 
-        PairsListView.ItemsSource = scan.Rows;
-        ApplyInitialStatuses(scan.Rows);
+        _pairRows = scan.Rows;
+        PairsTree.ItemsSource = BuildTree(scan.Rows);
+        SyncTaskRows(scan.Rows);
 
         if (scan.Rows.Count > 0)
         {
@@ -215,7 +240,7 @@ public sealed partial class DiffPage : Page
             if (scan.OnlyLeft > 0) msg += $" (+{scan.OnlyLeft} только слева)";
             if (scan.OnlyRight > 0) msg += $" (+{scan.OnlyRight} только справа)";
             MapStatusLabel.Text = msg;
-            StartDiffButton.IsEnabled = selected > 0;
+            StartDiffButton.IsEnabled = selected > 0 && !_diffInProgress;
         }
         else
         {
@@ -264,40 +289,61 @@ public sealed partial class DiffPage : Page
 
     private void UpdateSelectedCount()
     {
-        var rows = PairsListView.ItemsSource as List<PairRowViewModel>;
-        var selected = rows?.Count(r => r.IsSelected) ?? 0;
+        var selected = _pairRows.Count(r => r.IsSelected);
         StartDiffButton.IsEnabled = selected > 0 && !_diffInProgress;
         var baseText = MapStatusLabel.Text;
         int idx = baseText.IndexOf(", выбрано:");
         if (idx >= 0) baseText = baseText.Substring(0, idx);
-        MapStatusLabel.Text = $"{baseText}, выбрано: {selected}";
-        ApplyInitialStatuses(rows ?? new List<PairRowViewModel>());
+        if (_pairRows.Count > 0) MapStatusLabel.Text = $"{baseText}, выбрано: {selected}";
+        ApplySelectionToTaskRows();
     }
 
-    /// <summary>
-    /// Проставляет статусы колонок движков и «не выбран» в зависимости от выбора и движка.
-    /// Статусы колонок (сырые): waiting | analysis | done | error | not_selected | no_analysis.
-    /// Во время анализа не затирает живые статусы «анализ/завершён».
-    /// </summary>
-    private void ApplyInitialStatuses(List<PairRowViewModel> rows)
+    /// <summary>Смена движка при простое: пересчёт статусов колонок диспетчера
+    /// (какие движки задействованы) - старое поведение таблицы пар.</summary>
+    private void RefreshIdleTaskStatuses()
     {
+        if (_diffInProgress) return;
         var engine = SelectedEngine();
         bool useBd = engine is "bindiff" or "both";
         bool useDp = engine is "diaphora" or "both";
-        foreach (var r in rows)
+        foreach (var row in _taskRows)
         {
-            r.PidText = "-";
-            if (!_diffInProgress)
+            row.ApplyEngineStatus("bindiff", useBd ? "waiting" : "no_analysis");
+            row.ApplyEngineStatus("diaphora", useDp ? "waiting" : "no_analysis");
+            if (!row.Src.IsSelected)
             {
-                r.BindiffStatus = useBd ? "waiting" : "no_analysis";
-                r.DiaphoraStatus = useDp ? "waiting" : "no_analysis";
-            }
-            if (!r.IsSelected)
-            {
-                r.BindiffStatus = "not_selected";
-                r.DiaphoraStatus = "not_selected";
+                row.ApplyEngineStatus("bindiff", "not_selected");
+                row.ApplyEngineStatus("diaphora", "not_selected");
             }
         }
+        ReorderTasks();
+        UpdateTaskSummary();
+    }
+
+    /// <summary>Синхронизация выбора со строками диспетчера: снятые с выбора пары
+    /// помечаются «не выбран»; при простое выбранным возвращается «ожидает».
+    /// Во время прогона живые статусы не затираются (как раньше).</summary>
+    private void ApplySelectionToTaskRows()
+    {
+        if (_taskRows.Count == 0) return;
+        var engine = SelectedEngine();
+        bool useBd = engine is "bindiff" or "both";
+        bool useDp = engine is "diaphora" or "both";
+        foreach (var row in _taskRows)
+        {
+            if (!row.Src.IsSelected)
+            {
+                row.ApplyEngineStatus("bindiff", "not_selected");
+                row.ApplyEngineStatus("diaphora", "not_selected");
+            }
+            else if (!_diffInProgress)
+            {
+                row.ApplyEngineStatus("bindiff", useBd ? "waiting" : "no_analysis");
+                row.ApplyEngineStatus("diaphora", useDp ? "waiting" : "no_analysis");
+            }
+        }
+        ReorderTasks();
+        UpdateTaskSummary();
     }
 
     /// <summary>Рекурсивный поиск .i64 без падения на недоступных подкаталогах.</summary>
@@ -316,6 +362,207 @@ public sealed partial class DiffPage : Page
             try { sub = Directory.GetDirectories(dir); }
             catch { continue; }
             foreach (var d in sub) pending.Push(d);
+        }
+    }
+
+    // ──────────────────────────────────────────────
+    //  Дерево пар + мини-диспетчер задач сравнения
+    // ──────────────────────────────────────────────
+
+    /// <summary>Дерево из скана: узлы-папки по относительному пути, листья - пары.
+    /// Развёрнутость папок переживает перестроение (пользовательские сворачивания
+    /// сохраняются; новые папки разворачиваются).</summary>
+    private List<TreeViewNode> BuildTree(List<PairRowViewModel> rows)
+    {
+        // Снимаем развёрнутость текущего дерева до пересоздания
+        CollectExpanded(PairsTree.RootNodes, "", _treeExpanded);
+
+        var rootNodes = new List<TreeViewNode>();
+        var folders = new Dictionary<string, TreeViewNode>(StringComparer.Ordinal);
+        foreach (var row in rows)
+        {
+            var rel = row.RelKey.Replace('\\', '/');
+            var dir = Path.GetDirectoryName(rel)?.Replace('\\', '/') ?? "";
+            var parts = dir.Length == 0 ? Array.Empty<string>() : dir.Split('/');
+
+            TreeViewNode? parent = null;
+            var acc = "";
+            foreach (var part in parts)
+            {
+                acc = acc.Length == 0 ? part : acc + "/" + part;
+                if (!folders.TryGetValue(acc, out var node))
+                {
+                    // Новые папки развёрнуты; пережитые - как оставил пользователь
+                    var expanded = _treeExpanded.TryGetValue(acc, out var ex) ? ex : true;
+                    node = new TreeViewNode { Content = new PairTreeNodeViewModel(part, null), IsExpanded = expanded };
+                    folders[acc] = node;
+                    (parent == null ? rootNodes : parent.Children).Add(node);
+                }
+                parent = node;
+            }
+
+            var leaf = new TreeViewNode
+            {
+                Content = new PairTreeNodeViewModel(Path.GetFileName(rel), row, row.SizeText, row.ToolTip),
+            };
+            (parent == null ? rootNodes : parent.Children).Add(leaf);
+        }
+        return rootNodes;
+    }
+
+    private static void CollectExpanded(IList<TreeViewNode> nodes, string prefix, Dictionary<string, bool> map)
+    {
+        foreach (var n in nodes)
+        {
+            if (n.Content is not PairTreeNodeViewModel vm || !vm.IsFolder) continue;
+            var path = prefix.Length == 0 ? vm.Name : prefix + "/" + vm.Name;
+            map[path] = n.IsExpanded;
+            CollectExpanded(n.Children, path, map);
+        }
+    }
+
+    /// <summary>Полная очистка строк диспетчера (директории перестали существовать).</summary>
+    private void ClearTaskRows()
+    {
+        _taskRows.Clear();
+        _taskRowsByKey.Clear();
+        _lastTaskSignature = "";
+        TaskRowsList.ItemsSource = null;
+        UpdateTaskSummary();
+    }
+
+    /// <summary>Синхронизация строк диспетчера со сканом: исчезнувшие пары убираются,
+    /// новые добавляются с начальными статусами; статусы переживших скан сохраняются
+    /// (после завершения прогона итоги не сбрасываются повторным сканом).</summary>
+    private void SyncTaskRows(List<PairRowViewModel> rows)
+    {
+        var alive = new HashSet<string>(rows.Select(r => r.RelKey), StringComparer.Ordinal);
+        for (int i = _taskRows.Count - 1; i >= 0; i--)
+        {
+            if (alive.Contains(_taskRows[i].Key)) continue;
+            _taskRowsByKey.Remove(_taskRows[i].Key);
+            _taskRows.RemoveAt(i);
+        }
+
+        var engine = SelectedEngine();
+        bool useBd = engine is "bindiff" or "both";
+        bool useDp = engine is "diaphora" or "both";
+        foreach (var src in rows)
+        {
+            if (_taskRowsByKey.ContainsKey(src.RelKey)) continue;
+            var row = new DiffTaskRowViewModel(src);
+            row.ApplyEngineStatus("bindiff", useBd ? "waiting" : "no_analysis");
+            row.ApplyEngineStatus("diaphora", useDp ? "waiting" : "no_analysis");
+            if (!src.IsSelected)
+            {
+                row.ApplyEngineStatus("bindiff", "not_selected");
+                row.ApplyEngineStatus("diaphora", "not_selected");
+            }
+            _taskRowsByKey[src.RelKey] = row;
+            _taskRows.Add(row);
+        }
+        ReorderTasks();
+        UpdateTaskSummary();
+    }
+
+    /// <summary>Порядок показа: активные пары сверху, внутри групп - порядок скана.
+    /// ItemsSource переустанавливается только при смене состава или активности
+    /// (сигнатура «активность:ключ») - строки-модели переиспользуются.</summary>
+    private void ReorderTasks()
+    {
+        var ordered = _taskRows
+            .Select((r, i) => (r, i))
+            .OrderBy(t => t.r.IsActive ? 0 : 1)
+            .ThenBy(t => t.i)
+            .Select(t => t.r)
+            .ToList();
+
+        var signature = string.Join("|", ordered.Select(r => (r.IsActive ? 1 : 0) + ":" + r.Key));
+        if (signature == _lastTaskSignature) return;
+        _lastTaskSignature = signature;
+        TaskRowsList.ItemsSource = ordered;
+    }
+
+    /// <summary>Сводка диспетчера: сколько пар в каждом состоянии (статусы зеркалятся
+    /// по колонкам, поэтому классификация по приоритету: идентичен > ошибка >
+    /// активна > завершена > ожидает).</summary>
+    private void UpdateTaskSummary()
+    {
+        int identical = 0, errors = 0, active = 0, done = 0, waiting = 0;
+        foreach (var r in _taskRows)
+        {
+            if (r.BindiffRaw == "identical" || r.DiaphoraRaw == "identical") identical++;
+            else if (r.BindiffRaw == "error" || r.DiaphoraRaw == "error") errors++;
+            else if (r.IsActive) active++;
+            else if (r.BindiffRaw == "done" || r.DiaphoraRaw == "done") done++;
+            else if (r.BindiffRaw == "waiting" && r.DiaphoraRaw == "waiting") waiting++;
+        }
+        TaskSummaryText.Text =
+            $"Файлов: {_taskRows.Count}" +
+            $" · Выполняется: {active}" +
+            $" · Ожидает: {waiting}" +
+            $" · Завершено: {done}" +
+            $" · Ошибки: {errors}" +
+            (identical > 0 ? $" · Идентичны: {identical}" : "");
+    }
+
+    /// <summary>Опрос живых процессов активных пар: CPU% (нормализован на ядра -
+    /// как пульс анализа после фикса 1.0.1.0), память, потоки ОС. Строки обновляются
+    /// на месте, пересборки ItemsSource не происходит.</summary>
+    private void PollTaskProcesses()
+    {
+        if (!_diffInProgress) return;
+        var now = DateTime.UtcNow;
+        foreach (var row in _taskRows)
+        {
+            if (!row.IsActive || row.PidValue <= 0) continue;
+            try
+            {
+                using var p = Process.GetProcessById(row.PidValue);
+                if (p.HasExited) { row.ClearRuntimeStats(); continue; }
+
+                var cpu = p.TotalProcessorTime;
+                string cpuText;
+                if (row.LastCpuTime is { } prev && now > row.LastCpuStamp)
+                {
+                    var seconds = (now - row.LastCpuStamp).TotalSeconds;
+                    var pct = (cpu - prev).TotalSeconds / Math.Max(0.1, seconds) / CpuCores * 100.0;
+                    cpuText = $"{Math.Clamp(pct, 0, 9999):0}%";
+                }
+                else cpuText = "-";
+                row.LastCpuTime = cpu;
+                row.LastCpuStamp = now;
+
+                var ws = p.WorkingSet64;
+                var mem = ws >= 1024L * 1024 * 1024
+                    ? $"{ws / 1024.0 / 1024 / 1024:0.00} ГБ"
+                    : $"{ws / 1024.0 / 1024:0} МБ";
+                row.ApplyRuntimeStats(cpuText, mem, p.Threads.Count.ToString());
+            }
+            catch
+            {
+                // процесс уже завершился или недоступен - снимок обнуляется
+                row.ClearRuntimeStats();
+            }
+        }
+    }
+
+    /// <summary>Финальный опрос в конце прогона: снимки завершившихся процессов
+    /// обнуляются (как MarkCompleted в мониторе анализа).</summary>
+    private void SweepTaskProcesses()
+    {
+        foreach (var row in _taskRows)
+        {
+            if (row.PidValue <= 0) continue;
+            try
+            {
+                using var p = Process.GetProcessById(row.PidValue);
+                if (p.HasExited) row.ClearRuntimeStats();
+            }
+            catch
+            {
+                row.ClearRuntimeStats();
+            }
         }
     }
 
@@ -342,8 +589,7 @@ public sealed partial class DiffPage : Page
         if (!Directory.Exists(left)) { await UiDialogs.WarnAsync("Ошибка", "Укажите корректную левую директорию."); return; }
         if (!Directory.Exists(right)) { await UiDialogs.WarnAsync("Ошибка", "Укажите корректную правую директорию."); return; }
 
-        var rows = (PairsListView.ItemsSource as List<PairRowViewModel>)?.Where(r => r.IsSelected).Select(r => r.Pair).ToList()
-                   ?? new List<DiffPair>();
+        var rows = _pairRows.Where(r => r.IsSelected).Select(r => r.Pair).ToList();
         if (rows.Count == 0) { await UiDialogs.WarnAsync("Ошибка", "Не выбрано ни одной пары для сравнения."); return; }
 
         var outputDir = OutputDirTextBox.Text.Trim();
@@ -422,21 +668,49 @@ public sealed partial class DiffPage : Page
         ResetStages(engine);
         CurrentFileLabel.Text = "Файл: -";
 
-        // Сброс статусов колонок: выбранные -> waiting для задействованных движков
-        var allRows = PairsListView.ItemsSource as List<PairRowViewModel>;
-        if (allRows != null) ApplyInitialStatuses(allRows);
+        // Сброс строк диспетчера: выбранные -> waiting для задействованных движков,
+        // PID/этап/снимки процессов обнуляются
+        ResetTaskRowsForRun();
 
         _worker = new DiffWorker(rows, idatPath, bindiffPath, outputPath, engine,
             left, right, addOutputPath,
             maxWorkers: _store.Current.MaxIda > 0 ? _store.Current.MaxIda : 4);
         HookWorker(_worker);
         _worker.Start();
+        _procTimer.Start();
+    }
+
+    /// <summary>Сброс строк диспетчера перед новым прогоном: PID/этап/снимки
+    /// процессов обнуляются у всех, статусы - по выбору и движку (как раньше
+    /// ApplyInitialStatuses перед запуском).</summary>
+    private void ResetTaskRowsForRun()
+    {
+        var engine = SelectedEngine();
+        bool useBd = engine is "bindiff" or "both";
+        bool useDp = engine is "diaphora" or "both";
+        foreach (var row in _taskRows)
+        {
+            row.ResetForRun();
+            if (!row.Src.IsSelected)
+            {
+                row.ApplyEngineStatus("bindiff", "not_selected");
+                row.ApplyEngineStatus("diaphora", "not_selected");
+            }
+            else
+            {
+                row.ApplyEngineStatus("bindiff", useBd ? "waiting" : "no_analysis");
+                row.ApplyEngineStatus("diaphora", useDp ? "waiting" : "no_analysis");
+            }
+        }
+        ReorderTasks();
+        UpdateTaskSummary();
     }
 
     private void HookWorker(DiffWorker w)
     {
         w.StageChanged += (stage, phase) => RunOnUi(() =>
         {
+            if (phase == "started") _currentStage = stage;
             OnStageChanged(stage, phase);
             if (phase == "started" || phase == "done")
                 AppendLog($"[Этап] {stage} - {(phase == "started" ? "начало" : "завершён")}");
@@ -449,18 +723,19 @@ public sealed partial class DiffPage : Page
         });
         w.PairProcessStarted += (relKey, pid) => RunOnUi(() =>
         {
-            var row = (PairsListView.ItemsSource as List<PairRowViewModel>)
-                ?.FirstOrDefault(r => r.RelKey == relKey);
-            if (row == null) return;
-            row.PidText = pid > 0 ? pid.ToString() : "-";
+            if (!_taskRowsByKey.TryGetValue(relKey, out var row)) return;
+            row.MarkProcessStarted(pid, _currentStage);
+            ReorderTasks();
         });
         w.PairStatus += (relKey, engine, status) => RunOnUi(() =>
         {
-            var row = (PairsListView.ItemsSource as List<PairRowViewModel>)
-                ?.FirstOrDefault(r => r.RelKey == relKey);
-            if (row == null) return;
-            if (engine == "bindiff") row.BindiffStatus = status;
-            else row.DiaphoraStatus = status;
+            if (_taskRowsByKey.TryGetValue(relKey, out var row))
+            {
+                row.ApplyEngineStatus(engine, status);
+                // Терминальный статус: процесс пары завершился - снимок обнуляется
+                if (status is "done" or "error" or "identical") row.ClearRuntimeStats();
+                ReorderTasks();
+            }
             if (status is "done" or "error")
                 AppendLog($"[{engine}] {relKey} - {(status == "done" ? "успешно" : "ошибка")}");
         });
@@ -534,6 +809,15 @@ public sealed partial class DiffPage : Page
             : $"Сравнение завершено: успешно {successCount} из {total} пар";
         if (failedCount > 0)
             AppendError($"Сравнение: пар с ошибками - {failedCount} из {total}");
+
+        // Активные пары не дождались терминального статуса (отмена/падение фазы);
+        // снимки умерших процессов обнуляются, опрос останавливается
+        foreach (var row in _taskRows) row.MarkInterrupted();
+        SweepTaskProcesses();
+        _procTimer.Stop();
+        _currentStage = "";
+        ReorderTasks();
+        UpdateTaskSummary();
 
         AnalyzeDirectories();
 

@@ -6,6 +6,7 @@
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:local="using:IDABatchToolWinUI.Pages"
     xmlns:models="using:IDABatchToolWinUI.Models"
+    xmlns:controls="using:CommunityToolkit.WinUI.Controls"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d">
 
@@ -138,114 +139,235 @@
                 </Border>
             </Grid>
 
-            <!-- Сопоставленные пары -->
-            <Border Style="{StaticResource GroupBoxStyle}">
-                <StackPanel Spacing="6">
-                    <Grid ColumnSpacing="8">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <TextBlock Text="Сопоставленные пары (отметьте для сравнения)"
-                                   Style="{StaticResource GroupHeaderStyle}" VerticalAlignment="Center" />
-                        <ProgressRing x:Name="DiffProgressRing" Grid.Column="1" Width="24" Height="24"
-                                      IsActive="False" Visibility="Collapsed" />
-                    </Grid>
-                    <ListView x:Name="PairsListView" MaxHeight="260" MinHeight="80"
-                              SelectionMode="None">
-                        <ListView.ItemContainerStyle>
-                            <!-- Нулевые отступы контейнера, иначе строки едут вправо относительно шапки -->
-                            <Style TargetType="ListViewItem">
-                                <Setter Property="Margin" Value="0" />
-                                <Setter Property="Padding" Value="0" />
-                                <Setter Property="MinWidth" Value="0" />
-                                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                            </Style>
-                        </ListView.ItemContainerStyle>
-                        <ListView.HeaderTemplate>
-                            <DataTemplate>
-                                <Grid ColumnSpacing="6" Padding="0,0,0,4">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="28" />
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="76" />
-                                        <ColumnDefinition Width="52" />
-                                        <ColumnDefinition Width="1.3*" />
-                                        <ColumnDefinition Width="1.3*" />
-                                    </Grid.ColumnDefinitions>
-                                    <CheckBox x:Name="HeaderCheckBox" Grid.Column="0" IsChecked="True"
-                                              VerticalAlignment="Center" Click="HeaderCheckBox_Click" />
-                                    <TextBlock Grid.Column="1" Text="Файл" FontWeight="SemiBold" FontSize="11" />
-                                    <TextBlock Grid.Column="2" Text="Размер" FontWeight="SemiBold" FontSize="11" />
-                                    <TextBlock Grid.Column="3" Text="PID" FontWeight="SemiBold" FontSize="11" />
-                                    <TextBlock Grid.Column="4" Text="BinDiff" FontWeight="SemiBold" FontSize="11" />
-                                    <TextBlock Grid.Column="5" Text="Diaphora" FontWeight="SemiBold" FontSize="11" />
-                                </Grid>
-                            </DataTemplate>
-                        </ListView.HeaderTemplate>
-                        <ListView.ItemTemplate>
-                            <DataTemplate x:DataType="models:PairRowViewModel">
-                                <Grid ColumnSpacing="6">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="28" />
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="76" />
-                                        <ColumnDefinition Width="52" />
-                                        <ColumnDefinition Width="1.3*" />
-                                        <ColumnDefinition Width="1.3*" />
-                                    </Grid.ColumnDefinitions>
-                                    <CheckBox Grid.Column="0" IsChecked="{x:Bind IsSelected, Mode=TwoWay}"
-                                              Click="RowCheckBox_Click" />
-                                    <TextBlock Grid.Column="1" Text="{x:Bind RelKey}" TextWrapping="NoWrap"
-                                               ToolTipService.ToolTip="{x:Bind ToolTip}" />
-                                    <TextBlock Grid.Column="2" Text="{x:Bind SizeText}" />
-                                    <!-- Динамические колонки: только Mode=OneWay, иначе x:Bind (OneTime)
-                                         не перечитывает изменения статусов/PID. Перенос строк, чтобы
-                                         длинный статус доанализа был виден целиком -->
-                                    <TextBlock Grid.Column="3" Text="{x:Bind PidText, Mode=OneWay}" />
-                                    <TextBlock Grid.Column="4" Text="{x:Bind BindiffStatusDisplay, Mode=OneWay}"
-                                               TextWrapping="Wrap" />
-                                    <TextBlock Grid.Column="5" Text="{x:Bind DiaphoraStatusDisplay, Mode=OneWay}"
-                                               TextWrapping="Wrap" />
-                                </Grid>
-                            </DataTemplate>
-                        </ListView.ItemTemplate>
-                    </ListView>
-                    <TextBlock x:Name="MapStatusLabel" Text="Укажите обе директории для анализа."
-                               FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            <!-- Пары (дерево, слева) и мини-диспетчер задач (справа): динамические
+                 колонки с перетаскиваемым разделителем; по умолчанию 1/3 и 2/3 -->
+            <Grid Height="460">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="1*" MinWidth="230" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="2*" MinWidth="380" />
+                </Grid.ColumnDefinitions>
 
-                    <!-- Кнопки: запуск/отмена слева, генерация отчёта - правый нижний угол -->
-                    <Grid ColumnSpacing="6" Margin="0,6,0,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <Button x:Name="StartDiffButton" Grid.Column="0" Content="Запустить сравнение"
-                                Height="34" Width="160" Padding="12,6" IsEnabled="False" />
-                        <Button x:Name="CancelDiffButton" Grid.Column="1" Content="Отмена"
-                                Height="34" Width="80" Padding="12,6" IsEnabled="False" />
-                        <Button x:Name="GenerateReportButton" Grid.Column="3" Height="46" MinWidth="172" Padding="12,4" IsEnabled="False">
-                            <StackPanel Spacing="0" VerticalAlignment="Center">
-                                <TextBlock Text="Сгенерировать" HorizontalAlignment="Center" FontSize="12" />
-                                <TextBlock Text="HTML-отчёт" HorizontalAlignment="Center" FontSize="12" />
-                            </StackPanel>
-                        </Button>
-                    </Grid>
-                </StackPanel>
-            </Border>
+                <!-- ЛЕВЫЙ БЛОК: дерево сопоставленных пар и выбор -->
+                <Border Grid.Column="0" Style="{StaticResource GroupBoxStyle}">
+                    <Grid RowSpacing="6">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
 
-            <!-- Прогресс выполнения: этапы и текущий файл -->
-            <Border Style="{StaticResource GroupBoxStyle}">
-                <StackPanel Spacing="6">
-                    <TextBlock Text="Прогресс выполнения" Style="{StaticResource GroupHeaderStyle}" />
-                    <StackPanel x:Name="StagesPanel" Orientation="Horizontal" Spacing="14" />
-                    <TextBlock x:Name="CurrentFileLabel" Text="Файл: -" FontSize="11"
-                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                               TextTrimming="CharacterEllipsis" />
-                </StackPanel>
-            </Border>
+                        <Grid Grid.Row="0" ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Сопоставленные пары (отметьте для сравнения)"
+                                       Style="{StaticResource GroupHeaderStyle}" VerticalAlignment="Center" />
+                            <ProgressRing x:Name="DiffProgressRing" Grid.Column="1" Width="24" Height="24"
+                                          IsActive="False" Visibility="Collapsed" />
+                        </Grid>
+
+                        <!-- Шапка дерева: «выбрать всё» -->
+                        <Grid Grid.Row="1" ColumnSpacing="6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <CheckBox x:Name="HeaderCheckBox" Grid.Column="0" IsChecked="True" MinWidth="0"
+                                      MinHeight="0" Padding="0" VerticalAlignment="Center"
+                                      Click="HeaderCheckBox_Click" />
+                            <TextBlock Grid.Column="1" Text="выбрать всё" FontSize="11" VerticalAlignment="Center"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        </Grid>
+
+                        <TreeView Grid.Row="2" x:Name="PairsTree" SelectionMode="None" Background="Transparent">
+                            <TreeView.ItemTemplate>
+                                <DataTemplate x:DataType="models:PairTreeNodeViewModel">
+                                    <Grid ColumnSpacing="6">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <CheckBox Grid.Column="0" MinWidth="0" MinHeight="0" Padding="0"
+                                                  Visibility="{x:Bind LeafVisibility}"
+                                                  IsChecked="{x:Bind IsSelected, Mode=TwoWay}"
+                                                  Click="RowCheckBox_Click" VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="1" Text="{x:Bind Name}" FontSize="12"
+                                                   FontWeight="{x:Bind NodeWeight}" VerticalAlignment="Center"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   ToolTipService.ToolTip="{x:Bind ToolTip}" />
+                                        <TextBlock Grid.Column="2" Text="{x:Bind SizeText}" FontSize="11"
+                                                   Visibility="{x:Bind LeafVisibility}" VerticalAlignment="Center"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    </Grid>
+                                </DataTemplate>
+                            </TreeView.ItemTemplate>
+                        </TreeView>
+
+                        <TextBlock x:Name="MapStatusLabel" Grid.Row="3" Text="Укажите обе директории для анализа."
+                                   FontSize="11" TextWrapping="Wrap"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+
+                        <!-- Кнопки: запуск/отмена слева, генерация отчёта - правый нижний угол -->
+                        <Grid Grid.Row="4" ColumnSpacing="6" Margin="0,2,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Button x:Name="StartDiffButton" Grid.Column="0" Content="Запустить сравнение"
+                                    Height="34" Width="160" Padding="12,6" IsEnabled="False" />
+                            <Button x:Name="CancelDiffButton" Grid.Column="1" Content="Отмена"
+                                    Height="34" Width="80" Padding="12,6" IsEnabled="False" />
+                            <Button x:Name="GenerateReportButton" Grid.Column="3" Height="46" MinWidth="172" Padding="12,4" IsEnabled="False">
+                                <StackPanel Spacing="0" VerticalAlignment="Center">
+                                    <TextBlock Text="Сгенерировать" HorizontalAlignment="Center" FontSize="12" />
+                                    <TextBlock Text="HTML-отчёт" HorizontalAlignment="Center" FontSize="12" />
+                                </StackPanel>
+                            </Button>
+                        </Grid>
+                    </Grid>
+                </Border>
+
+                <!-- Разделитель: тонкая видимая линия + зона перетаскивания.
+                     GridSplitter обязан быть прямым ребёнком грида с колонками -
+                    он меняет колонки своего родителя -->
+                <Border Grid.Column="1" Width="1" HorizontalAlignment="Center" VerticalAlignment="Stretch"
+                        Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+                <controls:GridSplitter Grid.Column="1" Width="12" HorizontalAlignment="Center"
+                                       VerticalAlignment="Stretch" Background="Transparent"
+                                       ResizeDirection="Columns" />
+
+                <!-- ПРАВЫЙ БЛОК: встроенный мини-диспетчер задач сравнения -->
+                <Border Grid.Column="2" Style="{StaticResource GroupBoxStyle}">
+                    <Grid RowSpacing="6">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <Grid Grid.Row="0" ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Диспетчер задач сравнения" Style="{StaticResource GroupHeaderStyle}"
+                                       VerticalAlignment="Center" />
+                            <TextBlock x:Name="TaskSummaryText" Grid.Column="1" FontSize="10"
+                                       VerticalAlignment="Center"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        </Grid>
+
+                        <!-- Этапы прогона и текущий файл: переехали из блока «Прогресс выполнения» -->
+                        <Grid Grid.Row="1" ColumnSpacing="10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel x:Name="StagesPanel" Grid.Column="0" Orientation="Horizontal" Spacing="10" />
+                            <TextBlock x:Name="CurrentFileLabel" Grid.Column="1" Text="Файл: -" FontSize="10"
+                                       HorizontalAlignment="Right" TextTrimming="CharacterEllipsis"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        </Grid>
+
+                        <!-- Таблица: заголовок + строки в одном горизонтальном скролле -->
+                        <Border Grid.Row="2"
+                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                BorderThickness="1" CornerRadius="6"
+                                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
+                            <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+                                <StackPanel MinWidth="720">
+                                    <Grid ColumnSpacing="8" Padding="10,5"
+                                          Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
+                                          BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
+                                          BorderThickness="0,0,0,1">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="1.2*" MinWidth="150" />
+                                            <ColumnDefinition Width="76" />
+                                            <ColumnDefinition Width="50" />
+                                            <ColumnDefinition Width="46" />
+                                            <ColumnDefinition Width="64" />
+                                            <ColumnDefinition Width="46" />
+                                            <ColumnDefinition Width="58" />
+                                            <ColumnDefinition Width="1*" MinWidth="96" />
+                                            <ColumnDefinition Width="1.5*" MinWidth="130" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="Файл" FontWeight="SemiBold" FontSize="10" />
+                                        <TextBlock Grid.Column="1" Text="Этап" FontWeight="SemiBold" FontSize="10" />
+                                        <TextBlock Grid.Column="2" Text="PID" FontWeight="SemiBold" FontSize="10" />
+                                        <TextBlock Grid.Column="3" Text="CPU" FontWeight="SemiBold" FontSize="10" />
+                                        <TextBlock Grid.Column="4" Text="Память" FontWeight="SemiBold" FontSize="10" />
+                                        <TextBlock Grid.Column="5" Text="Потоки" FontWeight="SemiBold" FontSize="10" />
+                                        <TextBlock Grid.Column="6" Text="Запущен" FontWeight="SemiBold" FontSize="10" />
+                                        <TextBlock Grid.Column="7" Text="BinDiff" FontWeight="SemiBold" FontSize="10" />
+                                        <TextBlock Grid.Column="8" Text="Diaphora" FontWeight="SemiBold" FontSize="10" />
+                                    </Grid>
+
+                                    <ItemsControl x:Name="TaskRowsList">
+                                        <ItemsControl.ItemTemplate>
+                                            <!-- Строки обновляются на месте (INPC): все поля OneWay,
+                                                 пересборка ItemsSource - только при смене состава
+                                                 или активности строк (см. DiffTaskRowViewModel) -->
+                                            <DataTemplate x:DataType="models:DiffTaskRowViewModel">
+                                                <Grid ColumnSpacing="8" Padding="10,3"
+                                                      BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
+                                                      BorderThickness="0,0,0,1">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="1.2*" MinWidth="150" />
+                                                        <ColumnDefinition Width="76" />
+                                                        <ColumnDefinition Width="50" />
+                                                        <ColumnDefinition Width="46" />
+                                                        <ColumnDefinition Width="64" />
+                                                        <ColumnDefinition Width="46" />
+                                                        <ColumnDefinition Width="58" />
+                                                        <ColumnDefinition Width="1*" MinWidth="96" />
+                                                        <ColumnDefinition Width="1.5*" MinWidth="130" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Grid.Column="0" Text="{x:Bind FileName, Mode=OneWay}"
+                                                               FontSize="11" VerticalAlignment="Center"
+                                                               TextTrimming="CharacterEllipsis"
+                                                               ToolTipService.ToolTip="{x:Bind ToolTip}" />
+                                                    <TextBlock Grid.Column="1" Text="{x:Bind Stage, Mode=OneWay}"
+                                                               FontSize="11" VerticalAlignment="Center"
+                                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                    <TextBlock Grid.Column="2" Text="{x:Bind Pid, Mode=OneWay}"
+                                                               FontSize="11" VerticalAlignment="Center" />
+                                                    <TextBlock Grid.Column="3" Text="{x:Bind Cpu, Mode=OneWay}"
+                                                               FontSize="11" VerticalAlignment="Center" />
+                                                    <TextBlock Grid.Column="4" Text="{x:Bind Memory, Mode=OneWay}"
+                                                               FontSize="11" VerticalAlignment="Center" />
+                                                    <TextBlock Grid.Column="5" Text="{x:Bind OsThreads, Mode=OneWay}"
+                                                               FontSize="11" VerticalAlignment="Center" />
+                                                    <TextBlock Grid.Column="6" Text="{x:Bind StartedAt, Mode=OneWay}"
+                                                               FontSize="11" VerticalAlignment="Center" />
+                                                    <TextBlock Grid.Column="7" Text="{x:Bind BindiffDisplay, Mode=OneWay}"
+                                                               FontSize="11" VerticalAlignment="Center"
+                                                               TextWrapping="Wrap" />
+                                                    <TextBlock Grid.Column="8" Text="{x:Bind DiaphoraDisplay, Mode=OneWay}"
+                                                               FontSize="11" VerticalAlignment="Center"
+                                                               TextWrapping="Wrap"
+                                                               ToolTipService.ToolTip="{x:Bind DiaphoraDisplay, Mode=OneWay}" />
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </ScrollViewer>
+                        </Border>
+
+                        <TextBlock Grid.Row="3" FontSize="10" TextWrapping="Wrap"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                   Text="PID - последний запущенный для пары процесс (idat.exe, bindiff.exe, pythonw); CPU - доля одного ядра, память и потоки ОС опрашиваются дважды в секунду. Пульс Diaphora показывается в колонке Diaphora. Активные пары - вверху таблицы; разделитель между блоками перетаскивается." />
+                    </Grid>
+                </Border>
+            </Grid>
 
             <!-- Ошибки -->
             <Border Style="{StaticResource GroupBoxStyle}">

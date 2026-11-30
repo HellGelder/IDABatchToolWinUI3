@@ -57,4 +57,63 @@ public sealed class DiffProcessRunnerTests
         Assert.Equal(16, parsed.Value.Done);
         Assert.Equal(819, parsed.Value.Total);
     }
+
+    [Fact]
+    public void MatchedLine_ParsesPercentAndCounts()
+    {
+        // Точный формат из вендора diaphora.py show_summary()
+        // ("Matched %1.2f%% of main binary functions (%d out of %d)").
+        var parsed = DiffProcessRunner.ParseMatchedLine(
+            "Matched 7.71% of main binary functions (340 out of 4398)");
+
+        Assert.NotNull(parsed);
+        Assert.Equal(7.71, parsed.Value.Percent, precision: 2);
+        Assert.Equal(340, parsed.Value.Done);
+        Assert.Equal(4398, parsed.Value.Total);
+    }
+
+    [Fact]
+    public void MatchedLine_Noise_ReturnsNull()
+    {
+        Assert.Null(DiffProcessRunner.ParseMatchedLine("Matched nothing today"));
+        Assert.Null(DiffProcessRunner.ParseMatchedLine(
+            "Matched 7.71% of main binary functions (340 out of 0)")); // total=0 - не считаем
+        Assert.Null(DiffProcessRunner.ParseMatchedLine(""));
+    }
+
+    [Fact]
+    public void ResultsLine_ParsesBestPartialUnreliable()
+    {
+        var parsed = DiffProcessRunner.ParseResultsLine(
+            "Current results: Best 300, Partial 40, Unreliable 4");
+
+        Assert.NotNull(parsed);
+        Assert.Equal(300, parsed.Value.Best);
+        Assert.Equal(40, parsed.Value.Partial);
+        Assert.Equal(4, parsed.Value.Unreliable);
+    }
+
+    [Fact]
+    public void ResultsLine_Noise_ReturnsNull()
+    {
+        Assert.Null(DiffProcessRunner.ParseResultsLine("Current results: none"));
+        Assert.Null(DiffProcessRunner.ParseResultsLine(""));
+    }
+
+    [Fact]
+    public void DiffPhaseLines_InsideNoise_ChunkParseFindsLastMatched()
+    {
+        // Хвост stdout-буфера: в куске два итога - берётся последний.
+        var chunk = "noise\r\nMatched 1.00% of main binary functions (10 out of 1000)\r\n" +
+                    "Current results: Best 5, Partial 3, Unreliable 2\r\n" +
+                    "Matched 7.71% of main binary functions (771 out of 10000)\r\nnoise";
+
+        var parsed = DiffProcessRunner.ParseMatchedLine(chunk);
+        Assert.NotNull(parsed);
+        Assert.Equal(771, parsed.Value.Done);
+
+        var results = DiffProcessRunner.ParseResultsLine(chunk);
+        Assert.NotNull(results);
+        Assert.Equal(5, results.Value.Best);
+    }
 }
