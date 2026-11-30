@@ -13,6 +13,8 @@
   2. иначе база копируется во временный каталог и открывается в IDA
      лёгким скриптом, который выгружает только таблицу импорта.
      Оригинальная база при этом не изменяется.
+  3. сами библиотеки libcrypto/libssl пропускаются: это источники экспорта,
+     а не потребители, их импорты — внутренние связи OSSL.
 
 Запуск:
     python vipnet_ossl_whitelist.py                      # графический интерфейс
@@ -6401,6 +6403,14 @@ APP_TITLE = "ViPNet OSSL — белый перечень по импортам"
 DB_SUFFIXES = (".i64", ".idb")
 JSON_SUFFIX = ".export.json"
 DEFAULT_JOBS = 4
+# Библиотеки-источники экспорта: их собственные импорты не считаются вызовами.
+# Узнаются по имени: libcrypto / libssl, за которым идёт версия или расширение
+# (libcrypto-1_1.dll, libssl-3-x64.dll, libcrypto.so.1.1), но не свой модуль
+# вроде libcrypto_helper.dll.
+EXPORT_SOURCE_RE = re.compile(
+    r"^(?:libcrypto|libssl)(?:$|\.so[\w.]*$|\.dll$|[._-]\d[\w.-]*$)",
+    re.IGNORECASE,
+)
 
 # IDAPython-скрипт: выгружает только таблицу импорта в JSON.
 _IDA_IMPORTS_SCRIPT = """\
@@ -6449,6 +6459,30 @@ def normalize_symbol(name: str) -> str:
     return result
 
 
+def _base_stem(path: Path) -> str:
+    """Имя базы без служебных суффиксов: ``.i64``, ``.idb``, ``.export.json``."""
+    name = path.name
+    changed = True
+    while changed:
+        changed = False
+        for suffix in (JSON_SUFFIX,) + DB_SUFFIXES:
+            if name.lower().endswith(suffix):
+                name = name[:-len(suffix)]
+                changed = True
+                break
+    return name
+
+
+def is_export_source(path: Path | None) -> bool:
+    """True для самой библиотеки OSSL (libcrypto* / libssl*).
+
+    Такие базы — источники экспорта: их собственные импорты (в том числе
+    ``libssl → libcrypto``) описывают внутреннее устройство OSSL, а не вызовы
+    из анализируемого ПО, поэтому в отчёт они не попадают.
+    """
+    return path is not None and bool(EXPORT_SOURCE_RE.match(_base_stem(path)))
+
+
 # --- Сбор импортов --------------------------------------------------------
 
 
@@ -6480,6 +6514,8 @@ class ImportScan:
     root: Path
     units: list[UnitInfo] = field(default_factory=list)
     symbols: dict[str, ImportedSymbol] = field(default_factory=dict)
+    # Базы-источники экспорта (libcrypto/libssl) — в анализ не берутся.
+    skipped: list[Path] = field(default_factory=list)
 
     @property
     def json_units(self) -> int:
@@ -6670,6 +6706,15 @@ def collect_imports(
     for db, json_path in units:
         if should_stop and should_stop():
             break
+        if is_export_source(db) or is_export_source(json_path):
+            skipped_path = db if db is not None else json_path
+            if skipped_path is not None:
+                scan.skipped.append(skipped_path)
+            done += 1
+            if progress:
+                name = skipped_path.name if skipped_path else "?"
+                progress(done, total, f"{name} — источник экспорта, пропущено")
+            continue
         info = UnitInfo(path=db or json_path, source="error")
         imports = None
         if json_path is not None and not force_ida:
@@ -6863,7 +6908,18 @@ def render_report(scan: ImportScan, out_path: Path, idat: Path | None) -> None:
         )
         errors_html = f"<li>Не обработаны ({len(scan.errors)}): <ul>{items}</ul></li>"
 
+    skipped_html = ""
+    if scan.skipped:
+        items = "".join(
+            f"<li><code>{_esc(p.name)}</code></li>" for p in scan.skipped[:30]
+        )
+        skipped_html = (
+            f"<li>Пропущены как источники экспорта ({len(scan.skipped)}): их собственные "
+            f"импорты — внутренние связи OSSL, а не вызовы из ПО: <ul>{items}</ul></li>"
+        )
+
     ida_note = ("IDA: " + str(idat)) if idat else "IDA не найдена — использовались только готовые export.json"
+    skip_note = f", пропущено как источники экспорта: {len(scan.skipped)}" if scan.skipped else ""
 
     body = f"""<!DOCTYPE html>
 <html lang="ru">
@@ -6881,7 +6937,7 @@ def render_report(scan: ImportScan, out_path: Path, idat: Path | None) -> None:
 </header>
 <main>
   <div class="cards">
-    <div class="card"><div class="value">{len(scan.units) - len(scan.errors)}</div><div class="label">баз обработано (json: {scan.json_units}, IDA: {scan.ida_units})</div></div>
+    <div class="card"><div class="value">{len(scan.units) - len(scan.errors)}</div><div class="label">баз обработано (json: {scan.json_units}, IDA: {scan.ida_units}{skip_note})</div></div>
     <div class="card"><div class="value">{len(scan.symbols)}</div><div class="label">уникальных импортируемых функций</div></div>
     <div class="card"><div class="value ok">{len(white)}</div><div class="label">белых функций</div></div>
     <div class="card"><div class="value warn">{len(non_white)}</div><div class="label">вне белого перечня</div></div>
@@ -6906,6 +6962,9 @@ def render_report(scan: ImportScan, out_path: Path, idat: Path | None) -> None:
           (4893 функции).</li>
       <li>Импорты всех баз объединяются, повторы (имя функции) схлопываются;
           в колонке «Баз» — в скольких базах встречается функция.</li>
+      <li>Сами библиотеки <code>libcrypto</code>/<code>libssl</code> в анализ не берутся:
+          это источники экспорта, а не потребители. Учитываются импорты только
+          остальных модулей — тех, что реально вызывают функции OSSL.</li>
       <li>Учитываются только динамические импорты: статически слинкованный OSSL
           и вызовы через указатели на функции в таблице импорта не видны.
           Макросы (например, <code>BIO_eof</code>) не импортируются вовсе.</li>
@@ -6913,6 +6972,7 @@ def render_report(scan: ImportScan, out_path: Path, idat: Path | None) -> None:
           (<code>SSL_new@OPENSSL_1_1_0</code>) и stdcall-суффикс.</li>
       <li>Базы без <code>.export.json</code> открываются в IDA на временной копии —
           оригинальные файлы не изменяются.</li>
+      {skipped_html}
       {errors_html}
     </ul>
   </div>
@@ -7091,11 +7151,16 @@ class WhitelistApp(tk.Tk):
         self._report = out
         self._log("")
         if not scan.units:
-            messagebox.showwarning(
-                APP_TITLE,
-                "В каталоге не найдено ни баз .i64/.idb, ни файлов .i64.export.json.")
+            text = "В каталоге не найдено ни баз .i64/.idb, ни файлов .i64.export.json."
+            if scan.skipped:
+                text = ("Все найденные базы — источники экспорта OSSL "
+                        "(libcrypto/libssl); анализировать нечего.")
+            messagebox.showwarning(APP_TITLE, text)
         self._log(f"Баз: {len(scan.units) - len(scan.errors)} (json: {scan.json_units}, "
-                  f"IDA: {scan.ida_units}), ошибок: {len(scan.errors)}")
+                  f"IDA: {scan.ida_units}), ошибок: {len(scan.errors)}, "
+                  f"пропущено источников экспорта: {len(scan.skipped)}")
+        for path in scan.skipped:
+            self._log(f"  - {path.name} (libcrypto/libssl — источник экспорта)")
         self._log(f"Уникальных импортов: {len(scan.symbols)}")
         self._log(f"Белых функций: {len(scan.white)}")
         self._log(f"Вне перечня: {len(scan.non_white)}")
@@ -7252,6 +7317,19 @@ def self_test() -> int:
           normalize_symbol("SSL_new@OPENSSL_1_1_0") == "SSL_new")
     check("нормализация stdcall", normalize_symbol("_foo@8") == "_foo")
     check("нормализация без изменений", normalize_symbol("EVP_sha256") == "EVP_sha256")
+    check("источник экспорта: libcrypto",
+          is_export_source(Path("libcrypto-1_1.dll.i64")))
+    check("источник экспорта: libssl",
+          is_export_source(Path("libssl.so.1.1.i64.export.json")))
+    check("источник экспорта: libssl-3-x64",
+          is_export_source(Path("libssl-3-x64.dll.i64")))
+    check("источник экспорта: libcrypto.so",
+          is_export_source(Path("libcrypto.so.i64")))
+    check("не источник: libcrypto_helper",
+          not is_export_source(Path("libcrypto_helper.dll.i64")))
+    check("не источник: MyLibcrypto",
+          not is_export_source(Path("MyLibcrypto.dll.i64")))
+    check("не источник: None", not is_export_source(None))
 
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
@@ -7271,10 +7349,27 @@ def self_test() -> int:
                 {"name": "C_Initialize", "module": "vipnet_ossl.dll"},
             ]
         }), encoding="utf-8")
+        (root / "libcrypto-1_1.dll.i64").write_bytes(b"fake")
+        (root / "libcrypto-1_1.dll.i64.export.json").write_text(json.dumps({
+            "imports": [
+                {"name": "memcpy", "module": "ucrtbase.dll"},
+            ]
+        }), encoding="utf-8")
+        (root / "libssl-1_1.dll.i64").write_bytes(b"fake")
+        (root / "libssl-1_1.dll.i64.export.json").write_text(json.dumps({
+            "imports": [
+                {"name": "EVP_sha256", "module": "libcrypto-1_1.dll"},
+                {"name": "SSL_CTX_new", "module": "libcrypto-1_1.dll"},
+            ]
+        }), encoding="utf-8")
 
         scan = collect_imports(root, idat=None)
         check("единицы: две базы", len(scan.units) == 2)
         check("источник json", scan.json_units == 2)
+        check("источники экспорта пропущены", len(scan.skipped) == 2)
+        check("libssl → libcrypto не считается",
+              "SSL_CTX_new" not in scan.symbols
+              and scan.symbols["EVP_sha256"].count == 1)
         check("повторы схлопнуты", scan.symbols["SSL_new"].count == 2)
         check("модули объединены",
               scan.symbols["SSL_new"].modules == {"libssl-1_1.dll", "libssl.so.1.1"})
@@ -7287,6 +7382,8 @@ def self_test() -> int:
         page = out.read_text(encoding="utf-8")
         check("отчёт: обе секции",
               "SSL_new" in page and "EVP_sha256" in page and "vipnet_ossl.dll" in page)
+        check("отчёт: пропущенные перечислены",
+              "Пропущены как источники экспорта" in page)
 
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
@@ -7314,6 +7411,10 @@ def run_batch(source: Path, out: Path, idat_path: str | None,
         print(f"В каталоге {source} нет ни баз .i64/.idb, ни файлов .i64.export.json")
     print(f"баз: {len(scan.units) - len(scan.errors)} "
           f"(json: {scan.json_units}, IDA: {scan.ida_units}), ошибок: {len(scan.errors)}")
+    if scan.skipped:
+        print(f"пропущено источников экспорта (libcrypto/libssl): {len(scan.skipped)}")
+        for path in scan.skipped:
+            print(f"  - {path.name}")
     print(f"уникальных импортов: {len(scan.symbols)}")
     print(f"белых: {len(scan.white)}")
     print(f"вне перечня: {len(scan.non_white)}")

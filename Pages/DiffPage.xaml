@@ -107,6 +107,12 @@
                             <!-- Кастомный Padding у радиокнопок убран: он сдвигал подпись вверх относительно кружка -->
                             <RadioButton x:Name="EngineBindiff" GroupName="DiffEngine" Content="Только BinDiff"
                                          IsChecked="True" MinWidth="140" VerticalAlignment="Center" />
+                            <!-- Переключатель этапа доанализа: рядом с «Только BinDiff», потому
+                                 что доанализ выполняется только в этом режиме -->
+                            <ToggleSwitch x:Name="AddAnalysisToggle" IsOn="True" MinWidth="0"
+                                          OnContent="" OffContent="" Padding="0" Margin="2,0"
+                                          VerticalAlignment="Center"
+                                          ToolTipService.ToolTip="Доанализ Diaphora: пары со схожестью менее 99% дополнительно перепроверяются Diaphora. Выключите, чтобы использовать только BinDiff." />
                             <!-- «i» в кружочке: наведение - ToolTip, нажатие - TeachingTip -->
                             <Button x:Name="BindiffInfoButton" Padding="4" MinWidth="24" MinHeight="24"
                                     VerticalAlignment="Center" Click="BindiffInfoButton_Click"
@@ -123,7 +129,8 @@
                                      CloseButtonContent="Понятно"
                                      IsOpen="False">
                             <TeachingTip.Content>
-                                <TextBlock TextWrapping="Wrap" MaxWidth="340"
+                                <!-- Текст заменяется из кода по состоянию переключателя доанализа -->
+                                <TextBlock x:Name="BindiffTipText" TextWrapping="Wrap" MaxWidth="340"
                                            Text="Несмотря на выбор BinDiff, пары со схожестью менее 99% дополнительно проходят доанализ (Diaphora) для уточнения результата сравнения. Если Diaphora недоступен, доанализ пропускается." />
                             </TeachingTip.Content>
                         </TeachingTip>

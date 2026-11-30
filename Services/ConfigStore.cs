@@ -122,6 +122,7 @@ public sealed class ConfigStore : IConfigStore
         if (!seen.Contains("default_inputdir")) lines.Add($"default_inputdir: {ConfigService.QuoteIfNeeded(cfg.DefaultInputDir)}");
         if (!seen.Contains("log_level")) lines.Add($"log_level: {cfg.LogLevel}");
         if (!seen.Contains("theme")) lines.Add($"theme: {cfg.Theme}");
+        if (!seen.Contains("diff_add_analysis")) lines.Add($"diff_add_analysis: {(cfg.DiffAddAnalysis ? "true" : "false")}");
 
         return string.Join("\n", lines) + "\n";
     }
@@ -132,6 +133,7 @@ public sealed class ConfigStore : IConfigStore
         "default_inputdir" => ConfigService.QuoteIfNeeded(cfg.DefaultInputDir),
         "log_level" => cfg.LogLevel,
         "theme" => cfg.Theme,
+        "diff_add_analysis" => cfg.DiffAddAnalysis ? "true" : "false",
         _ => null,
     };
 

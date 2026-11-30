@@ -17,6 +17,11 @@ public sealed class TreemapControl : Grid
 {
     private readonly Canvas _canvas;
     private List<TreemapSegment> _items = new();
+    // Прямоугольники параллельно _items: UpdateStatus перекрашивает только
+    // изменённый блок - полная перерисовка (создание заново всех элементов
+    // Canvas) на каждый статус события файла растягивала память на больших
+    // очередях (сотни блоков x тысячи событий).
+    private List<Rectangle> _rects = new();
 
     private sealed record TreemapSegment(string Path, AnalysisStatus Status);
 
@@ -55,15 +60,21 @@ public sealed class TreemapControl : Grid
             if (seg.Path == filePath)
             {
                 _items[i] = seg with { Status = status };
+                if (i < _rects.Count)
+                {
+                    // Только перекраска существующего блока - без пересоздания
+                    // всех элементов Canvas.
+                    _rects[i].Fill = new SolidColorBrush(ColorForStatus(status));
+                }
                 break;
             }
         }
-        Redraw();
     }
 
     private void Redraw()
     {
         _canvas.Children.Clear();
+        _rects.Clear();
         double w = ActualWidth, h = ActualHeight;
         if (w <= 0 || h <= 0) return;
 
@@ -95,6 +106,7 @@ public sealed class TreemapControl : Grid
             };
             Canvas.SetLeft(rect, i * bw);
             _canvas.Children.Add(rect);
+            _rects.Add(rect);
         }
     }
 }

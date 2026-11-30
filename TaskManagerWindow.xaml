@@ -97,7 +97,10 @@
 
                     <ItemsControl x:Name="RowsList">
                         <ItemsControl.ItemTemplate>
-                            <DataTemplate x:DataType="local:TaskRow">
+                            <!-- Строки обновляются на месте (INPC): все поля - OneWay,
+                                 иначе x:Bind (OneTime по умолчанию) не перечитает пульс
+                                 и снимки процессов без пересборки ItemsSource -->
+                            <DataTemplate x:DataType="local:TaskRowViewModel">
                                 <Grid ColumnSpacing="10" Padding="12,6"
                                       BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
                                       BorderThickness="0,0,0,1">
@@ -112,20 +115,20 @@
                                         <ColumnDefinition Width="110" />
                                         <ColumnDefinition Width="220" />
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0" Text="{x:Bind FileName}" FontSize="11"
+                                    <TextBlock Grid.Column="0" Text="{x:Bind FileName, Mode=OneWay}" FontSize="11"
                                                TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
-                                               ToolTipService.ToolTip="{x:Bind FileName}" />
-                                    <TextBlock Grid.Column="1" Text="{x:Bind Pid}" FontSize="11" VerticalAlignment="Center" />
-                                    <TextBlock Grid.Column="2" Text="{x:Bind Status}" FontSize="11" VerticalAlignment="Center" />
-                                    <TextBlock Grid.Column="3" Text="{x:Bind Phase}" FontSize="11" VerticalAlignment="Center"
+                                               ToolTipService.ToolTip="{x:Bind FileName, Mode=OneWay}" />
+                                    <TextBlock Grid.Column="1" Text="{x:Bind Pid, Mode=OneWay}" FontSize="11" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="2" Text="{x:Bind Status, Mode=OneWay}" FontSize="11" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="3" Text="{x:Bind Phase, Mode=OneWay}" FontSize="11" VerticalAlignment="Center"
                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                    <TextBlock Grid.Column="4" Text="{x:Bind Cpu}" FontSize="11" VerticalAlignment="Center" />
-                                    <TextBlock Grid.Column="5" Text="{x:Bind Memory}" FontSize="11" VerticalAlignment="Center" />
-                                    <TextBlock Grid.Column="6" Text="{x:Bind OsThreads}" FontSize="11" VerticalAlignment="Center" />
-                                    <TextBlock Grid.Column="7" Text="{x:Bind StartedAt}" FontSize="11" VerticalAlignment="Center" />
-                                    <TextBlock Grid.Column="8" Text="{x:Bind Pulse}" FontSize="11" VerticalAlignment="Center"
+                                    <TextBlock Grid.Column="4" Text="{x:Bind Cpu, Mode=OneWay}" FontSize="11" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="5" Text="{x:Bind Memory, Mode=OneWay}" FontSize="11" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="6" Text="{x:Bind OsThreads, Mode=OneWay}" FontSize="11" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="7" Text="{x:Bind StartedAt, Mode=OneWay}" FontSize="11" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="8" Text="{x:Bind Pulse, Mode=OneWay}" FontSize="11" VerticalAlignment="Center"
                                                TextTrimming="CharacterEllipsis"
-                                               ToolTipService.ToolTip="{x:Bind Pulse}" />
+                                               ToolTipService.ToolTip="{x:Bind Pulse, Mode=OneWay}" />
                                 </Grid>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>

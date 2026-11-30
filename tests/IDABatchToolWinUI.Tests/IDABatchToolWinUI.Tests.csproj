@@ -36,6 +36,7 @@
     <Compile Include="..\..\Services\JobObject.cs" Link="Linked\JobObject.cs" />
     <Compile Include="..\..\Services\ProcessRunner.cs" Link="Linked\ProcessRunner.cs" />
     <Compile Include="..\..\Diff\HexdumpDiffService.cs" Link="Linked\HexdumpDiffService.cs" />
+    <Compile Include="..\..\Diff\DiffProcessRunner.cs" Link="Linked\DiffProcessRunner.cs" />
     <Compile Include="..\..\Diff\DiffJson.cs" Link="Linked\DiffJson.cs" />
     <Compile Include="..\..\Models\FileItem.cs" Link="Linked\FileItem.cs" />
     <Compile Include="..\..\Services\AppConstants.cs" Link="Linked\AppConstants.cs" />

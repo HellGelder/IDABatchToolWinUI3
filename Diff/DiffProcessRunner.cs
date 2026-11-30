@@ -11,7 +11,8 @@ public sealed record DiffProcResult(int ExitCode, string Stdout, string Stderr);
 /// Единая точка запуска внешних процессов diff-конвейера (idat, pythonw, bindiff):
 /// реестр PID, Job Object, чтение stdout/stderr без дедлока, ожидание без таймаутов
 /// (большие модули считаются часами; отмена - только через ct), пульс Diaphora
-/// (ОЗУ + БД + прогресс из stdout) с 4-часовым stall-killer'ом по решению владельца.
+/// (счётчики функций из файла прогресса, иначе ОЗУ + БД) с 4-часовым stall-killer'ом
+/// по решению владельца.
 /// Перенос из DiffWorker при декомпозиции (пачка D) - поведение не менялось.
 /// </summary>
 public sealed class DiffProcessRunner
@@ -27,12 +28,14 @@ public sealed class DiffProcessRunner
         @"remaining time ~(\d+):(\d+):(\d+)",
         System.Text.RegularExpressions.RegexOptions.Compiled);
 
-    /// <summary>Прогресс экспорта Diaphora, разобранный из stdout («Exported N out of M total»).</summary>
+    /// <summary>Прогресс экспорта Diaphora, разобранный из файла счётчиков
+    /// (DIAPHORA_PROGRESS_FILE, строки «Exported N out of M total»).</summary>
     private sealed class ExportProgress
     {
         public int Done;            // экспортировано функций
         public int Total;           // всего функций
         public TimeSpan? Remaining; // оценка Diaphora «remaining time»
+        public string LastLine = "";// последняя прочитанная строка файла - сигнал живости
     }
 
     // События воркера пробрасываются колбэками (DiffWorker подписывает их на свои события).
@@ -103,12 +106,15 @@ public sealed class DiffProcessRunner
     /// <summary>
     /// Ожидание процесса Diaphora с двумя уровнями контроля.
     /// 1) Живость: выход процесса или отмена завершают ожидание; kill - при отмене
-    ///    или зависании (ни ОЗУ, ни БД не менялись дольше StallTimeout).
-    /// 2) Пульс (раз в PulseInterval): ОЗУ процесса (WorkingSet64), при watchDbPath -
-    ///    ещё и суммарный размер БД (*.sqlite + *-wal + *-shm - диафора пишет в WAL,
-    ///    и рост уходит в -wal), плюс прогресс экспорта из stdout Diaphora.
+    ///    или зависании (ни ОЗУ, ни БД, ни файл счётчиков не менялись дольше StallTimeout).
+    /// 2) Пульс (раз в PulseInterval): для экспорта - счётчики функций из файла
+    ///    DIAPHORA_PROGRESS_FILE (пишет патч поставки в diaphora_ida.py; stdout idat
+    ///    при перенаправлении пуст, поэтому счётчики идут через файл), при отсутствии
+    ///    файла - ОЗУ процесса (WorkingSet64) и суммарный размер БД
+    ///    (*.sqlite + *-wal + *-shm - диафора пишет в WAL, и рост уходит в -wal).
+    ///    Для диф-фазы (pythonw) файла счётчиков нет - там ОЗУ+БД.
     /// Живой процесс может сколько угодно не менять ОЗУ (или БД) - зависанием
-    /// считается только одновременное затишье обоих сигналов.
+    /// считается только одновременное затишье всех сигналов.
     /// </summary>
     public async Task<DiffProcResult> RunWithPulseAsync(ProcessStartInfo psi, string relKey, string phaseLabel,
         string? watchDbPath, CancellationToken ct)
@@ -124,10 +130,11 @@ public sealed class DiffProcessRunner
         IDABatchToolWinUI.Services.ProcessRegistry.Register(pid);
         IDABatchToolWinUI.Services.JobObject.Current?.Assign(proc);
 
-        // stdout читаем построчно: из него же берём прогресс экспорта Diaphora.
+        // stdout читаем построчно (запасной канал прогресса), счётчики берём из файла.
         var progress = new ExportProgress();
         var so = ReadStdoutWithProgressAsync(proc, progress);
         var se = proc.StandardError.ReadToEndAsync();
+        var progressPath = watchDbPath != null ? watchDbPath + ".progress" : null;
         var started = Stopwatch.StartNew();
         var exitTask = proc.WaitForExitAsync(ct);
         long lastSize = watchDbPath != null ? DiaphoraDbSize(watchDbPath) : -1;
@@ -150,7 +157,9 @@ public sealed class DiffProcessRunner
                 var elapsed = started.Elapsed;
                 var ws = ProcWorkingSet(proc);
                 var size = watchDbPath != null ? DiaphoraDbSize(watchDbPath) : -1;
-                if (ws != lastWs || (watchDbPath != null && size != lastSize))
+                var lastLine = progress.LastLine;
+                ReadProgressFile(progressPath, progress);
+                if (ws != lastWs || (watchDbPath != null && size != lastSize) || progress.LastLine != lastLine)
                     lastActivity = elapsed;
                 lastWs = ws;
                 if (watchDbPath != null) lastSize = size;
@@ -158,26 +167,31 @@ public sealed class DiffProcessRunner
                 if (elapsed - lastActivity >= StallTimeout)
                 {
                     ErrorOccurred?.Invoke(
-                        $"Diaphora {relKey}: ни ОЗУ, ни БД {Path.GetFileName(watchDbPath)} " +
-                        $"не менялись уже {StallTimeout.TotalHours:0} ч - процесс завис, убиваю (PID={proc.Id}).");
+                        $"Diaphora {relKey}: ни ОЗУ, ни БД {Path.GetFileName(watchDbPath)}, " +
+                        $"ни счётчики не менялись уже {StallTimeout.TotalHours:0} ч - процесс завис, убиваю (PID={proc.Id}).");
                     try { proc.Kill(entireProcessTree: true); } catch { }
                     await Task.WhenAll(so, se);
                     return new DiffProcResult(-1, await so, await se);
                 }
 
-                // Пульс: время, ОЗУ, (для экспорта) БД и процент из stdout Diaphora.
-                // WorkingSet64 - байты: делим на 1024^3 и подписываем ГБ
-                // (раньше делили на 1024^2, получая «МБ» с подписью «ГБ»).
-                var status = $"{phaseLabel} {(int)elapsed.TotalMinutes} мин, " +
-                             $"ОЗУ {ws / 1024.0 / 1024.0 / 1024.0:0.00} ГБ";
-                if (watchDbPath != null)
-                    status += $", БД {size / 1024 / 1024} МБ";
-                if (progress.Total > 0 && progress.Done > 0)
+                // Пульс: время и либо счётчики функций (экспорт), либо ОЗУ+БД (диф-фаза
+                // и начало экспорта, пока файла счётчиков ещё нет). WorkingSet64 - байты:
+                // делим на 1024^3 и подписываем ГБ (раньше делили на 1024^2, получая
+                // «МБ» с подписью «ГБ»).
+                var counters = progress.Total > 0 && progress.Done > 0;
+                var status = $"{phaseLabel} {(int)elapsed.TotalMinutes} мин";
+                if (counters)
                 {
-                    var pct = Math.Min(100, progress.Done * 100 / progress.Total);
-                    status += $", {pct}%";
+                    status += $", функций {progress.Done}/{progress.Total} " +
+                              $"(осталось {Math.Max(0, progress.Total - progress.Done)})";
                     if (progress.Remaining is { } rem)
-                        status += $" (осталось ~{(int)rem.TotalMinutes} мин)";
+                        status += $", ~{(int)rem.TotalMinutes} мин";
+                }
+                else
+                {
+                    status += $", ОЗУ {ws / 1024.0 / 1024.0 / 1024.0:0.00} ГБ";
+                    if (watchDbPath != null)
+                        status += $", БД {size / 1024 / 1024} МБ";
                 }
                 PairStatus?.Invoke(relKey, "diaphora", status);
             }
@@ -223,21 +237,49 @@ public sealed class DiffProcessRunner
 
     private static void ParseExportProgress(string chunk, ExportProgress progress)
     {
-        var m = ExportedRe.Match(chunk);
-        if (!m.Success) return;
-        if (int.TryParse(m.Groups[1].Value, out var done) &&
-            int.TryParse(m.Groups[2].Value, out var total) && total > 0)
-        {
-            progress.Done = done;
-            progress.Total = total;
-        }
-        var r = RemainingRe.Match(chunk);
+        if (ParseProgressLine(chunk) is not { } p) return;
+        progress.Done = p.Done;
+        progress.Total = p.Total;
+        progress.Remaining = p.Remaining;
+    }
+
+    /// <summary>Разбор строки счётчиков экспорта Diaphora («Exported N function(s) out of
+    /// M total … remaining time ~H:MM:SS»). null - строка не счётчик.</summary>
+    public static (int Done, int Total, TimeSpan? Remaining)? ParseProgressLine(string line)
+    {
+        var m = ExportedRe.Match(line);
+        if (!m.Success) return null;
+        if (!int.TryParse(m.Groups[1].Value, out var done) ||
+            !int.TryParse(m.Groups[2].Value, out var total) || total <= 0)
+            return null;
+        TimeSpan? remaining = null;
+        var r = RemainingRe.Match(line);
         if (r.Success && int.TryParse(r.Groups[1].Value, out var h) &&
             int.TryParse(r.Groups[2].Value, out var min) &&
             int.TryParse(r.Groups[3].Value, out var s))
+            remaining = new TimeSpan(h, min, s);
+        return (done, total, remaining);
+    }
+
+    /// <summary>Читает последнюю строку файла счётчиков экспорта (DIAPHORA_PROGRESS_FILE,
+    /// пишет патч поставки в diaphora_ida.py). Файл может отсутствовать (диф-фаза) или
+    /// быть занят писателем - пропускаем, счётчики заберём в следующий пульс.</summary>
+    private static void ReadProgressFile(string? path, ExportProgress progress)
+    {
+        if (path == null) return;
+        try
         {
-            progress.Remaining = new TimeSpan(h, min, s);
+            if (!File.Exists(path)) return;
+            using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            using var sr = new StreamReader(fs, Encoding.UTF8);
+            string? last = null;
+            while (sr.ReadLine() is { } line)
+                if (line.Length > 0) last = line;
+            if (last == null || last == progress.LastLine) return;
+            progress.LastLine = last;
+            ParseExportProgress(last, progress);
         }
+        catch { /* файл занят - не критично */ }
     }
 
     /// <summary>Суммарный размер БД диафоры: сам файл + WAL/SHM (рост идёт в *-wal).</summary>

@@ -1,21 +1,90 @@
+using System.ComponentModel;
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using IDABatchToolWinUI.Services;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
 
 namespace IDABatchToolWinUI;
 
-/// <summary>Строка таблицы диспетчера - пересобирается при каждом опросе.</summary>
-public sealed record TaskRow(
-    string FileName,
-    string Pid,
-    string Status,
-    string Phase,
-    string Cpu,
-    string Memory,
-    string OsThreads,
-    string StartedAt,
-    string Pulse);
+/// <summary>
+/// Строка таблицы диспетчера. Вместо пересоздания записей на каждый опрос -
+/// обновляемая на месте модель с INPC: окно дважды в секунду обновляет
+/// существующие строки, ItemsSource пересобирается только когда меняется
+/// состав строк или их статусы (иначе WinUI пересоздаёт все контейнеры
+/// таблицы на каждый тик - на сотнях файлов окно растягивало память
+/// процесса до гигабайт).
+/// </summary>
+public sealed class TaskRowViewModel : INotifyPropertyChanged
+{
+    public TaskRowViewModel(MonitorEntry entry)
+    {
+        Key = entry.Key;
+        FileName = entry.FileName;
+        Apply(entry);
+    }
+
+    /// <summary>Ключ записи монитора (полный путь файла) - для сопоставления.</summary>
+    public string Key { get; }
+    public string FileName { get; }
+
+    private string _pid = "-";
+    public string Pid { get => _pid; private set => Set(ref _pid, value); }
+    private string _status = "-";
+    public string Status { get => _status; private set => Set(ref _status, value); }
+    private string _phase = "-";
+    public string Phase { get => _phase; private set => Set(ref _phase, value); }
+    private string _cpu = "-";
+    public string Cpu { get => _cpu; private set => Set(ref _cpu, value); }
+    private string _memory = "-";
+    public string Memory { get => _memory; private set => Set(ref _memory, value); }
+    private string _osThreads = "-";
+    public string OsThreads { get => _osThreads; private set => Set(ref _osThreads, value); }
+    private string _startedAt = "-";
+    public string StartedAt { get => _startedAt; private set => Set(ref _startedAt, value); }
+    private string _pulse = "-";
+    public string Pulse { get => _pulse; private set => Set(ref _pulse, value); }
+
+    /// <summary>Перенос значений записи монитора в строку.</summary>
+    public void Apply(MonitorEntry e)
+    {
+        Pid = e.Pid > 0 ? e.Pid.ToString() : "-";
+        Status = StatusText(e.Status);
+        Phase = PhaseText(e.Phase);
+        Cpu = e.CpuTime;
+        Memory = e.MemoryMb;
+        OsThreads = e.OsThreads;
+        StartedAt = e.StartedAt?.ToString("HH:mm:ss") ?? "-";
+        Pulse = string.IsNullOrEmpty(e.Pulse) ? "-" : e.Pulse;
+    }
+
+    // Текстовые подписи статусов/фаз - UI-слой: сервис знает только enum.
+    public static string StatusText(MonitorFileStatus s) => s switch
+    {
+        MonitorFileStatus.Pending => "В ожидании",
+        MonitorFileStatus.Running => "Анализируется",
+        MonitorFileStatus.Done => "Завершён",
+        MonitorFileStatus.Failed => "Завершён (ошибка)",
+        MonitorFileStatus.Cancelled => "Отменён",
+        _ => "-",
+    };
+
+    public static string PhaseText(string phase) => phase switch
+    {
+        "analysis" => "Анализ",
+        "export" => "Экспорт",
+        _ => "-",
+    };
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    private void Set(ref string field, string value, [CallerMemberName] string? name = null)
+    {
+        if (field == value) return;
+        field = value;
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name!));
+    }
+}
 
 /// <summary>Карточка рабочего потока над таблицей: занятый слот показывает файл.</summary>
 public sealed class TaskThreadCard
@@ -42,10 +111,16 @@ public sealed class TaskThreadCard
 /// рабочий поток приложения и снимок состояния процесса (CPU, память, потоки ОС).
 /// Данные состояния берутся из AnalysisMonitor (заполняется страницей анализа),
 /// системные показатели опрашиваются таймером раз в секунду.
+/// Пересборка ItemsSource - только при изменении состава/статусов строк; снимки
+/// процессов и пульсы обновляются в существующие строки без пересоздания
+/// контейнеров (профилактика роста памяти на больших очередях).
 /// </summary>
 public sealed partial class TaskManagerWindow : Window
 {
     private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _timer;
+    private readonly Dictionary<string, TaskRowViewModel> _rowsByKey = new();
+    private string _lastRowSignature = "";
+    private string _lastCardsSignature = "";
     private bool _closed;
     private bool _refreshScheduled;
 
@@ -112,24 +187,6 @@ public sealed partial class TaskManagerWindow : Window
         _ => 2,
     };
 
-    // Текстовые подписи статусов/фаз - UI-слой: сервис знает только enum.
-    private static string StatusText(MonitorFileStatus s) => s switch
-    {
-        MonitorFileStatus.Pending => "В ожидании",
-        MonitorFileStatus.Running => "Анализируется",
-        MonitorFileStatus.Done => "Завершён",
-        MonitorFileStatus.Failed => "Завершён (ошибка)",
-        MonitorFileStatus.Cancelled => "Отменён",
-        _ => "-",
-    };
-
-    private static string PhaseText(string phase) => phase switch
-    {
-        "analysis" => "Анализ",
-        "export" => "Экспорт",
-        _ => "-",
-    };
-
     private void Refresh()
     {
         if (_closed) return;
@@ -166,16 +223,22 @@ public sealed partial class TaskManagerWindow : Window
             .Select(t => t.e)
             .ToList();
 
-        RowsList.ItemsSource = ordered.Select(e => new TaskRow(
-            e.FileName,
-            e.Pid > 0 ? e.Pid.ToString() : "-",
-            StatusText(e.Status),
-            PhaseText(e.Phase),
-            e.CpuTime,
-            e.MemoryMb,
-            e.OsThreads,
-            e.StartedAt?.ToString("HH:mm:ss") ?? "-",
-            string.IsNullOrEmpty(e.Pulse) ? "-" : e.Pulse)).ToList();
+        // Пересборка ItemsSource - только когда меняется состав строк или
+        // статусы (влияют на сортировку): иначе все контейнеры пересоздаются
+        // на каждый тик и окно разрастается в памяти.
+        var signature = RowSignature(ordered);
+        if (signature != _lastRowSignature)
+        {
+            _lastRowSignature = signature;
+            RebuildRows(ordered);
+        }
+
+        // Значения (PID/CPU/память/пульс) обновляются в существующие строки.
+        foreach (var e in ordered)
+        {
+            if (_rowsByKey.TryGetValue(e.Key, out var row))
+                row.Apply(e);
+        }
 
         RefreshThreadCards(entries);
 
@@ -192,9 +255,29 @@ public sealed partial class TaskManagerWindow : Window
             : "Сессия анализа завершена";
     }
 
+    /// <summary>Сигнатура состава строк: статус каждой строки по её ключу.
+    /// Статус влияет на сортировку и колонку «Статус»; остальное обновляется
+    /// в существующие строки без пересборки.</summary>
+    private static string RowSignature(IReadOnlyList<MonitorEntry> ordered)
+        => string.Join("|", ordered.Select(e => $"{(int)e.Status}:{e.Key}"));
+
+    private void RebuildRows(IReadOnlyList<MonitorEntry> ordered)
+    {
+        _rowsByKey.Clear();
+        var rows = new List<TaskRowViewModel>(ordered.Count);
+        foreach (var e in ordered)
+        {
+            var row = new TaskRowViewModel(e);
+            _rowsByKey[e.Key] = row;
+            rows.Add(row);
+        }
+        RowsList.ItemsSource = rows;
+    }
+
     /// <summary>
     /// Карточки пула рабочих потоков: слоты нумеруются с 1 по числу выбранных
     /// потоков анализа; занятые слоты (в порядке очереди) показывают свой файл.
+    /// Пересобираются только когда меняется набор занятых слотов и файлов.
     /// </summary>
     private void RefreshThreadCards(IReadOnlyList<MonitorEntry> entries)
     {
@@ -202,6 +285,7 @@ public sealed partial class TaskManagerWindow : Window
         {
             ThreadsPanel.Visibility = Visibility.Collapsed;
             ThreadCards.ItemsSource = null;
+            _lastCardsSignature = "";
             return;
         }
 
@@ -216,6 +300,10 @@ public sealed partial class TaskManagerWindow : Window
         // Math.Max(busy.Count, MaxWorkers), и любая лишняя запись в статусе
         // «анализируется» добавляла карточку сверх выбранного числа потоков.
         var slotCount = Math.Max(1, AnalysisMonitor.MaxWorkers);
+        var signature = string.Join("|", busy.Take(slotCount).Select(x => x.FileName));
+        if (signature == _lastCardsSignature) return;
+        _lastCardsSignature = signature;
+
         var cards = new List<TaskThreadCard>(slotCount);
         for (int i = 0; i < slotCount; i++)
         {

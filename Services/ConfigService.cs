@@ -16,6 +16,9 @@ public sealed class AppConfig
     public string DefaultInputDir { get; set; } = ".";
     public string LogLevel { get; set; } = "INFO";
     public string Theme { get; set; } = "light";
+    /// <summary>Этап доанализа Diaphora при сравнении «Только BinDiff»
+    /// (переключатель на вкладке сравнения).</summary>
+    public bool DiffAddAnalysis { get; set; } = true;
 }
 
 public static class ConfigService
@@ -35,6 +38,7 @@ public static class ConfigService
             cfg.MaxIda = YamiInt(root, "max_ida", cfg.MaxIda);
             cfg.DefaultInputDir = YamlGet(root, "default_inputdir", cfg.DefaultInputDir);
             cfg.LogLevel = YamlGet(root, "log_level", cfg.LogLevel);
+            cfg.DiffAddAnalysis = YamiBool(root, "diff_add_analysis", cfg.DiffAddAnalysis);
             var ida = root.GetMap("ida");
             if (ida != null) cfg.IdaExecutable = YamiStr(ida, "executable", cfg.IdaExecutable);
             var bindiff = root.GetMap("bindiff");
@@ -62,6 +66,7 @@ public static class ConfigService
         sb.AppendLine($"default_inputdir: {QuoteIfNeeded(cfg.DefaultInputDir)}");
         sb.AppendLine($"log_level: {cfg.LogLevel}");
         sb.AppendLine($"theme: {cfg.Theme}");
+        sb.AppendLine($"diff_add_analysis: {(cfg.DiffAddAnalysis ? "true" : "false")}");
         File.WriteAllText(path, sb.ToString(), new UTF8Encoding(false));
     }
 
@@ -80,6 +85,16 @@ public static class ConfigService
         {
             if (v is int i) return i;
             if (v is string s && int.TryParse(s, out var n)) return n;
+        }
+        return def;
+    }
+
+    private static bool YamiBool(Dictionary<string, object> map, string key, bool def)
+    {
+        if (map.TryGetValue(key, out var v))
+        {
+            if (v is bool b) return b;
+            if (v is string s && bool.TryParse(s, out var parsed)) return parsed;
         }
         return def;
     }

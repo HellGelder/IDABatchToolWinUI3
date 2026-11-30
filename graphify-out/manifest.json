@@ -12,10 +12,10 @@
     "semantic_hash": "211adce67fbbcd4bc5cf38f7798419a5"
   },
   "Controls/TreemapControl.cs": {
-    "mtime": 1793025951.3100815,
-    "seen": 1793026571.8378615,
-    "ast_hash": "dc47b3dd4c0ddd4450b244e4816ec4f5",
-    "semantic_hash": "dc47b3dd4c0ddd4450b244e4816ec4f5"
+    "mtime": 1796042364.6227112,
+    "seen": 1796042789.304172,
+    "ast_hash": "3c03e2e1479777e65483c6014ac83c52",
+    "semantic_hash": ""
   },
   "IDABatchToolWinUI.csproj": {
     "mtime": 1793080323.6407504,
@@ -66,15 +66,15 @@
     "semantic_hash": ""
   },
   "Pages/DiffPage.xaml": {
-    "mtime": 1794297502.4867668,
-    "seen": 1794298170.3551097,
-    "ast_hash": "067a53144909a9d216370bb511dcbbed",
+    "mtime": 1796042510.6292274,
+    "seen": 1796042789.3042395,
+    "ast_hash": "0974387aa1da14da278c54d85af6209c",
     "semantic_hash": ""
   },
   "Pages/DiffPage.xaml.cs": {
-    "mtime": 1794297509.2426789,
-    "seen": 1794298170.355112,
-    "ast_hash": "ebdab024a78b0997d46a88fac573a359",
+    "mtime": 1796042511.0795617,
+    "seen": 1796042789.304242,
+    "ast_hash": "bca63542e0566204f1906aa2ad661e5b",
     "semantic_hash": ""
   },
   "Pages/SettingsPage.xaml": {
@@ -132,9 +132,9 @@
     "semantic_hash": "68b6e5cab83f4092316565cbc5176348"
   },
   "Services/ConfigService.cs": {
-    "mtime": 1793340647.4586067,
-    "seen": 1793625065.509275,
-    "ast_hash": "f3f5e6b2bc6e8f97a013e97e6067ab5a",
+    "mtime": 1796042420.1266682,
+    "seen": 1796042789.304281,
+    "ast_hash": "06c802b0f36c723ef3497705f6917b01",
     "semantic_hash": ""
   },
   "Services/DirectoriesDiffService.cs": {
@@ -180,15 +180,15 @@
     "semantic_hash": ""
   },
   "TaskManagerWindow.xaml": {
-    "mtime": 1793083892.4138086,
-    "seen": 1793084315.5793726,
-    "ast_hash": "b490204cfb27280033947c8b17e1fb15",
+    "mtime": 1796042355.4744785,
+    "seen": 1796042789.3043373,
+    "ast_hash": "8b877fed17f0d9f402ba6089524413a2",
     "semantic_hash": ""
   },
   "TaskManagerWindow.xaml.cs": {
-    "mtime": 1793273025.8231642,
-    "seen": 1793279019.0637565,
-    "ast_hash": "971ab6b86fcf363e92a5cd713c1569be",
+    "mtime": 1796042345.1658022,
+    "seen": 1796042789.3043394,
+    "ast_hash": "d29677567fef14ee06b02818e1f50664",
     "semantic_hash": ""
   },
   "Workers/AnalysisWorker.cs": {
@@ -288,9 +288,9 @@
     "semantic_hash": ""
   },
   "make-portable.ps1": {
-    "mtime": 1794574148.3137949,
-    "seen": 1794574363.5526242,
-    "ast_hash": "5a51ba647dc155dcc076d776e11c6c45",
+    "mtime": 1794574378.2059941,
+    "seen": 1794575819.9496891,
+    "ast_hash": "f27e0b45de611d9c9e2bdfd8124b9d06",
     "semantic_hash": ""
   },
   "scripts/export_data.py": {
@@ -378,9 +378,9 @@
     "semantic_hash": ""
   },
   "version.txt": {
-    "mtime": 1794574159.787804,
-    "seen": 1794574363.5530815,
-    "ast_hash": "1b6ec807b05a262b1427377b7e216de6",
+    "mtime": 1796042315.5889542,
+    "seen": 1796042789.3045545,
+    "ast_hash": "d2836fdf415f394d6269ab0cd938e9b2",
     "semantic_hash": ""
   },
   "sfb-logo.png": {
@@ -420,10 +420,10 @@
     "semantic_hash": "b6f99b31d5dda42507904b1c34111224"
   },
   "Diff/DiaphoraService.cs": {
-    "mtime": 1793025951.3229651,
-    "seen": 1793026571.8379145,
-    "ast_hash": "854b4a9a797526c87d7947699a2264d4",
-    "semantic_hash": "854b4a9a797526c87d7947699a2264d4"
+    "mtime": 1796039891.1626382,
+    "seen": 1796040266.325261,
+    "ast_hash": "7e861e157ef1a433b312b253609cdba0",
+    "semantic_hash": ""
   },
   "Diff/DiffJson.cs": {
     "mtime": 1793022490.3982337,
@@ -450,9 +450,9 @@
     "semantic_hash": "e0270b10f4bed1240cb9354e8d0e3dc7"
   },
   "Diff/DiffProcessRunner.cs": {
-    "mtime": 1794297496.6951437,
-    "seen": 1794298170.3550537,
-    "ast_hash": "cb10f4c88e138102064926a9dd6bf6aa",
+    "mtime": 1796039883.507168,
+    "seen": 1796040266.3252766,
+    "ast_hash": "42cc7bbe913b955664993eb25c8d397c",
     "semantic_hash": ""
   },
   "Diff/ExportJsonService.cs": {
@@ -498,9 +498,9 @@
     "semantic_hash": "1ef1a013c0be3d171500e2276b72b8b6"
   },
   "Services/ConfigStore.cs": {
-    "mtime": 1793340647.459575,
-    "seen": 1793625065.509278,
-    "ast_hash": "f01d154a72ad5cc204b58a6277143c37",
+    "mtime": 1796042432.651264,
+    "seen": 1796042789.3042834,
+    "ast_hash": "0d5fadde6d8b6fa39badb89c813e1a46",
     "semantic_hash": ""
   },
   "Services/InputScanner.cs": {
@@ -522,10 +522,10 @@
     "semantic_hash": "9219185483362cd1397a5ffeda7e97d4"
   },
   "Services/ProcessPulse.cs": {
-    "mtime": 1793022490.4522133,
-    "seen": 1793026571.8383179,
-    "ast_hash": "72d5e587e4328f1e1dbbdb557a6ae30a",
-    "semantic_hash": "72d5e587e4328f1e1dbbdb557a6ae30a"
+    "mtime": 1796042375.870139,
+    "seen": 1796042789.304305,
+    "ast_hash": "a5be1cd9c277e5573efbb6d84b6cc746",
+    "semantic_hash": ""
   },
   "Services/ProcessRegistry.cs": {
     "mtime": 1793022490.4532118,
@@ -582,9 +582,9 @@
     "semantic_hash": "bb884da27181e628194819257330a5d7"
   },
   "tests/IDABatchToolWinUI.Tests/ConfigStoreTests.cs": {
-    "mtime": 1793340647.648669,
-    "seen": 1793625065.5094779,
-    "ast_hash": "57427a6a113b3958d403c4cdccb13e43",
+    "mtime": 1796042453.5400279,
+    "seen": 1796042789.3044229,
+    "ast_hash": "0a6b925a8b861c17a3f60afaadd8cf26",
     "semantic_hash": ""
   },
   "tests/IDABatchToolWinUI.Tests/DiffParserTests.cs": {
@@ -600,9 +600,9 @@
     "semantic_hash": "f70bb18fe42336e909792c6609dd80e2"
   },
   "tests/IDABatchToolWinUI.Tests/IDABatchToolWinUI.Tests.csproj": {
-    "mtime": 1794297672.0165784,
-    "seen": 1794298170.355427,
-    "ast_hash": "2759776ce5d56a40608d86ded7ba9bf1",
+    "mtime": 1796040010.0788052,
+    "seen": 1796040266.325533,
+    "ast_hash": "4020d5f0af54eaeea1274f1cc0d49db5",
     "semantic_hash": ""
   },
   "tests/IDABatchToolWinUI.Tests/InputScannerTests.cs": {
@@ -708,15 +708,21 @@
     "semantic_hash": ""
   },
   "tools/ossl-whitelist/vipnet_ossl_whitelist.py": {
-    "mtime": 1794574089.8226585,
-    "seen": 1794574363.5529718,
-    "ast_hash": "c56f339b88bfdf0735282c5728ecc1c7",
+    "mtime": 1794575590.2837553,
+    "seen": 1794575819.9497547,
+    "ast_hash": "3e6b05f2bb8727f53c84bbaa38039e92",
     "semantic_hash": ""
   },
   "tools/ossl-whitelist/README.txt": {
-    "mtime": 1794574135.4668393,
-    "seen": 1794574363.5530784,
-    "ast_hash": "4e97e69adaf4b3083dffb05b797f2815",
+    "mtime": 1794575582.0861306,
+    "seen": 1794575819.9498074,
+    "ast_hash": "aa88e18bf03b40cea1a018b70a3c59bd",
+    "semantic_hash": ""
+  },
+  "tests/IDABatchToolWinUI.Tests/DiffProcessRunnerTests.cs": {
+    "mtime": 1796039899.8637614,
+    "seen": 1796040266.3255231,
+    "ast_hash": "79031fc75ad29e89bbf962393c698d61",
     "semantic_hash": ""
   }
 }

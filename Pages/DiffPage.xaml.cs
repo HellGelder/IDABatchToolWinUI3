@@ -49,6 +49,16 @@ public sealed partial class DiffPage : Page
         // в XAML ровно один раз (обработчик тоглит IsOpen).
         BindiffTip.Target = BindiffInfoButton;
 
+        // Переключатель доанализа: состояние берётся из конфига до подписки
+        // Toggled (чтобы программная установка не сохраняла конфиг заново),
+        // дальше каждое изменение сохраняется в config.yaml.
+        AddAnalysisToggle.IsOn = _store.Current.DiffAddAnalysis;
+        AddAnalysisToggle.Toggled += (_, _) => { UpdateAddAnalysisUi(); SaveAddAnalysisSetting(); };
+        EngineBindiff.Checked += (_, _) => UpdateAddAnalysisUi();
+        EngineDiaphora.Checked += (_, _) => UpdateAddAnalysisUi();
+        EngineBoth.Checked += (_, _) => UpdateAddAnalysisUi();
+        UpdateAddAnalysisUi();
+
         // Подписки - один раз в конструкторе, чтобы при повторном показе
         // (кэш навигации) обработчики не дублировались.
         BrowseLeftButton.Click += (_, _) => UiDialogs.PickFolderAsync(LeftDirTextBox).SafeFireAndForget("Diff.BrowseLeft");
@@ -105,6 +115,40 @@ public sealed partial class DiffPage : Page
     /// <summary>«i» у радиокнопки BinDiff: нажатие тоглит TeachingTip.</summary>
     private void BindiffInfoButton_Click(object sender, RoutedEventArgs e)
         => BindiffTip.IsOpen = !BindiffTip.IsOpen;
+
+    /// <summary>Доанализ включён? Выполняется только в режиме «Только BinDiff»
+    /// и при включённом переключателе.</summary>
+    private bool IsAddAnalysisEnabled()
+        => EngineBindiff.IsChecked == true && AddAnalysisToggle.IsOn;
+
+    /// <summary>Текст TeachingTip и доступность переключателя - по текущему
+    /// движку и состоянию переключателя доанализа.</summary>
+    private void UpdateAddAnalysisUi()
+    {
+        var bindiffSelected = EngineBindiff.IsChecked == true;
+        // Переключатель имеет смысл только в режиме «Только BinDiff».
+        AddAnalysisToggle.IsEnabled = bindiffSelected;
+        BindiffTipText.Text = !bindiffSelected
+            ? "Доанализ выполняется только в режиме «Только BinDiff»."
+            : IsAddAnalysisEnabled()
+                ? "Несмотря на выбор BinDiff, пары со схожестью менее 99% дополнительно проходят доанализ (Diaphora) для уточнения результата сравнения. Если Diaphora недоступен, доанализ пропускается."
+                : "Доанализ отключён: сравнение выполняется только BinDiff, пары со схожестью менее 99% дополнительно не перепроверяются.";
+    }
+
+    /// <summary>Сохранение состояния переключателя доанализа в config.yaml
+    /// (diff_add_analysis). Ошибки - в журнал: конфиг не должен ломать работу.</summary>
+    private void SaveAddAnalysisSetting()
+    {
+        try
+        {
+            _store.Current.DiffAddAnalysis = AddAnalysisToggle.IsOn;
+            _store.Save(_store.Current);
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn($"Не удалось сохранить diff_add_analysis: {ex.Message}");
+        }
+    }
 
     /// <summary>Главный чекбокс «выбрать все» в заголовке таблицы.</summary>
     private void HeaderCheckBox_Click(object sender, RoutedEventArgs e)
@@ -308,7 +352,9 @@ public sealed partial class DiffPage : Page
 
         var engine = SelectedEngine();
         string? addOutputPath = null;
-        if (engine == "bindiff")
+        // Доанализ для BinDiff - только когда включён переключатель:
+        // без папки AddDiffResults DiffWorker пропускает этап доанализа.
+        if (IsAddAnalysisEnabled())
         {
             addOutputPath = Path.Combine(Path.GetDirectoryName(outputPath) ?? ".", AppConstants.AddDiffResultsDirName);
             Directory.CreateDirectory(addOutputPath);

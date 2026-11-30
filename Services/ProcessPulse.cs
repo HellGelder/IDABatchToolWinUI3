@@ -31,6 +31,10 @@ public sealed class ProcessPulse : IDisposable
     private CancellationTokenSource? _cts;
     private Task? _loop;
     private volatile bool _attached;
+    /// <summary>False до первого снапшота: процент считается от фактического
+    /// времени жизни процесса, а не от интервала (иначе первый пульс даёт
+    /// всплеск вида «CPU 6000%» - накопленный CPU делится на 10 секунд).</summary>
+    private bool _hasPrevSample;
 
     public event Action<ProcessPulseSnapshot>? Updated;
 
@@ -110,8 +114,18 @@ public sealed class ProcessPulse : IDisposable
 
                 var idle = elapsed - lastActivityAt;
                 var quiet = idle >= _quietAfter;
-                var cpuPercent = _interval.TotalMilliseconds > 0
-                    ? Math.Max(0, cpuDelta / _interval.TotalMilliseconds * 100)
+
+                // Процент занятости всей машины: delta CPU-времени процесса
+                // (сумма по всем потокам) делится на окно измерения и на число
+                // логических ядер. Без деления на ядра многопоточный idat
+                // показывал «CPU 450%» (= 4,5 ядра) - выглядит как ошибка.
+                var windowMs = _hasPrevSample
+                    ? _interval.TotalMilliseconds
+                    : elapsed.TotalMilliseconds; // первый снапшот - от старта процесса
+                _hasPrevSample = true;
+                var cores = Math.Max(1, Environment.ProcessorCount);
+                var cpuPercent = windowMs > 0
+                    ? Math.Max(0, cpuDelta / (windowMs * cores) * 100)
                     : 0;
 
                 var text = $"{_label}: {FormatDuration(elapsed)}, CPU {cpuPercent:0}%, " +

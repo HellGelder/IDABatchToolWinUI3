@@ -29,11 +29,17 @@ public sealed class DiaphoraService
         env["DIAPHORA_EXPORT_FILE"] = outSqlite;
         // Облегчённый профиль экспорта (перенос из исполнения 1): псевдокод-эвристики
         // работают, микрокод off - Hex-Rays вызывается один раз на функцию вместо двух.
-        // Работает только с патчем get_value_for (иначе '0' остаётся строкой и не
-        // отключает флаг) и патчем ключа export_microcode в diaphora_ida.py.
+        // Начиная с Diaphora 3.5.0 патчи get_value_for и export_microcode не нужны -
+        // оба исправлены upstream (ast.literal_eval + чтение ключа export_microcode).
         env["DIAPHORA_USE_DECOMPILER"] = "1";
         env["DIAPHORA_EXPORT_MICROCODE"] = "0";
         env["DIAPHORA_FUNCTION_SUMMARIES_ONLY"] = "0";
+        // Файл счётчиков экспорта: патч поставки пишет туда строки «Exported N out of M»,
+        // пульс читает их и показывает «функций N/M» в GUI (stdout idat при
+        // перенаправлении пуст, поэтому только файл).
+        var progressFile = outSqlite + ".progress";
+        try { if (File.Exists(progressFile)) File.Delete(progressFile); } catch { /* занят - перезапишется */ }
+        env["DIAPHORA_PROGRESS_FILE"] = progressFile;
 
         // Для крупных файлов - как в исполнении 1: увеличенная виртуальная память,
         // отключение undo, отдельный лог IDA.
@@ -52,6 +58,8 @@ public sealed class DiaphoraService
         psi.ArgumentList.Add(i64Path);
 
         var (rc, stdout, stderr) = await _proc.RunWithPulseAsync(psi, relKey, "экспорт", outSqlite, ct);
+        // Файл счётчиков нужен только пока идёт экспорт - после завершения убираем.
+        try { if (File.Exists(progressFile)) File.Delete(progressFile); } catch { /* не критично */ }
         if (rc == 0 && File.Exists(outSqlite)) return (true, null);
         return (false, DiffProcessRunner.DescribeProcFailure(rc, stdout, stderr, $"экспорт {Path.GetFileName(i64Path)}"));
     }

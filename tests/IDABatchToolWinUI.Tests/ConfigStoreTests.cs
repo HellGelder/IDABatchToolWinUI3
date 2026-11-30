@@ -88,6 +88,24 @@ public sealed class ConfigStoreTests : IDisposable
         Assert.Equal(0, store.Current.MaxIda); // дефолт: 0 = «по умолчанию 4»
         Assert.Equal("INFO", store.Current.LogLevel);
         Assert.Equal(".", store.Current.DefaultInputDir);
+        // Доанализ Diaphora при сравнении: включён по умолчанию
+        Assert.True(store.Current.DiffAddAnalysis);
+    }
+
+    [Fact]
+    public void DiffAddAnalysis_RoundTripsThroughConfig()
+    {
+        File.WriteAllText(_path, "diff_add_analysis: false\n");
+        var store = new ConfigStore(_path);
+        Assert.False(store.Current.DiffAddAnalysis);
+
+        // Переключение обратно и сохранение: ключ обновляется в существующем файле
+        store.Current.DiffAddAnalysis = true;
+        store.Save(store.Current);
+        Assert.Contains("diff_add_analysis: true", File.ReadAllText(_path));
+
+        var reloaded = new ConfigStore(_path);
+        Assert.True(reloaded.Current.DiffAddAnalysis);
     }
 
     [Fact]
@@ -114,6 +132,7 @@ public sealed class ConfigStoreTests : IDisposable
         Assert.Contains("default_inputdir:", text);
         Assert.Contains("log_level: INFO", text);
         Assert.Contains("theme: light", text);
+        Assert.Contains("diff_add_analysis: true", text);
         // manpages_db_path удалён: документация встроена в поставку (1.0.0.32).
         // Временный файл записи не остаётся
         Assert.False(File.Exists(_path + ".tmp"));

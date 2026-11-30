@@ -10,10 +10,10 @@
     Лончер и zip штампуются версией из этого файла автоматически.
   -->
   <PropertyGroup>
-    <Version>1.0.0.44</Version>
-    <FileVersion>1.0.0.44</FileVersion>
-    <AssemblyVersion>1.0.0.44</AssemblyVersion>
-    <InformationalVersion>1.0.0.44</InformationalVersion>
+    <Version>1.0.1.0</Version>
+    <FileVersion>1.0.1.0</FileVersion>
+    <AssemblyVersion>1.0.1.0</AssemblyVersion>
+    <InformationalVersion>1.0.1.0</InformationalVersion>
   </PropertyGroup>
 
 </Project>
