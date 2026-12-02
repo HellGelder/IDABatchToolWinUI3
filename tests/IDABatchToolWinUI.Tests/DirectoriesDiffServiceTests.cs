@@ -246,7 +246,7 @@ public sealed class DirectoriesDiffServiceTests : IDisposable
             modules,
             Path.Combine(_dir, "mold"), Path.Combine(_dir, "mnew"), outDir,
             DirectoriesDiffService.DefaultContext, Patterns, false,
-            _ => { }, (_, _, _, _) => { }, (_, _) => { }, (_, _) => { },
+            _ => { }, (_, _, _, _) => { }, (_, _, _, _, _) => { }, (_, _) => { }, (_, _) => { },
             CancellationToken.None);
 
         var byName = result.Outcomes.ToDictionary(o => o.Module);
@@ -277,4 +277,48 @@ public sealed class DirectoriesDiffServiceTests : IDisposable
     public void ModuleHashWorkers_DividesCoresBetweenModuleWorkers(
         int cores, int moduleWorkers, int expected) =>
         Assert.Equal(expected, DirectoriesDiffService.ModuleHashWorkers(cores, moduleWorkers));
+
+    [Fact]
+    public async Task RunModulesAsync_ReportsSideProgressPerModule()
+    {
+        // alpha: a.txt меняется при равном размере (хешируется с обеих сторон),
+        // c.txt идентичен (тоже хешируется, но Same); beta: только в NEW - чтения нет
+        Write(Path.Combine("mold", "alpha", "a.txt"), "1\n");
+        Write(Path.Combine("mnew", "alpha", "a.txt"), "2\n");
+        Write(Path.Combine("mold", "alpha", "c.txt"), "same\n");
+        Write(Path.Combine("mnew", "alpha", "c.txt"), "same\n");
+        Write(Path.Combine("mnew", "beta", "b.txt"), "1\n");
+        var outDir = Path.Combine(_dir, "mout");
+
+        // Колбэки сторон приходят из параллельных потоков сервиса: только
+        // потокобезопасная коллекция (List.Add под гонкой теряет элементы)
+        var events = new System.Collections.Concurrent.ConcurrentQueue<
+            (string Mod, bool IsOld, int Cur, int Total)>();
+        var modules = DirectoriesDiffService.DiscoverModules(
+            Path.Combine(_dir, "mold"), Path.Combine(_dir, "mnew"));
+
+        await DirectoriesDiffService.RunModulesAsync(
+            modules,
+            Path.Combine(_dir, "mold"), Path.Combine(_dir, "mnew"), outDir,
+            DirectoriesDiffService.DefaultContext, Patterns, false,
+            _ => { }, (_, _, _, _) => { },
+            (t, mod, isOld, cur, total) => events.Enqueue((mod, isOld, cur, total)),
+            (_, _) => { }, (_, _) => { },
+            CancellationToken.None);
+
+        var list = events.ToList();
+
+        // Изменённый модуль: обе стороны прочли все хешируемые файлы до конца
+        var alpha = list.Where(e => e.Mod == "alpha").ToList();
+        Assert.NotEmpty(alpha);
+        var oldLast = alpha.Last(e => e.IsOld);
+        var newLast = alpha.Last(e => !e.IsOld);
+        Assert.Equal(oldLast.Total, newLast.Total); // стороны симметричны: M у обеих
+        Assert.Equal(oldLast.Total, oldLast.Cur);
+        Assert.Equal(newLast.Total, newLast.Cur);
+        Assert.Equal(2, oldLast.Total);             // a.txt + c.txt с каждой стороны
+
+        // Новый модуль (только NEW): классификация без чтения - событий сторон нет
+        Assert.DoesNotContain(list, e => e.Mod == "beta");
+    }
 }

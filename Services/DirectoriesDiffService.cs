@@ -72,6 +72,8 @@ public static class DirectoriesDiffService
     /// (учитываются только в статистике и журнале) - остаются текстовые файлы.
     /// hashWorkers - степень параллелизма хеширования (0 = авто по числу ядер);
     /// модульный режим делит ядра между воркерами модулей (см. ModuleHashWorkers).
+    /// sideProgress - раздельный прогресс сторон хеширования (isOld, готово, всего);
+    /// модульный режим передаёт его для подкарточек «Поток 1 (OLD) / Поток 2 (NEW)».
     /// </summary>
     public static DirsDiffStats Run(
         string oldDir, string newDir, string outPath, int context,
@@ -80,7 +82,8 @@ public static class DirectoriesDiffService
         Action<int, int, string>? progress = null,
         CancellationToken ct = default,
         bool skipBinary = false,
-        int hashWorkers = 0)
+        int hashWorkers = 0,
+        Action<bool, int, int>? sideProgress = null)
     {
         var started = System.Diagnostics.Stopwatch.StartNew();
         var logLines = new List<string>();
@@ -116,7 +119,7 @@ public static class DirectoriesDiffService
         // сравнение получает только реальные различия
         L("INFO", "Проверка контрольных сумм OLD/NEW (SHA-256)...");
         int workers = hashWorkers > 0 ? hashWorkers : Math.Clamp(Environment.ProcessorCount, 1, 8);
-        var kinds = Classify(rels, oldFiles, newFiles, progress, workers, ct);
+        var kinds = Classify(rels, oldFiles, newFiles, progress, sideProgress, workers, ct);
 
         var modified = new List<string>();
         var added = new List<string>();
@@ -305,16 +308,24 @@ public static class DirectoriesDiffService
     /// хеширование, буфер на поток). Файлы с равными хешами получают Same без
     /// декодирования - это заменяет прежнюю побайтовую проверку «папки
     /// идентичны целиком», которая выбрасывала работу при первом расхождении.
-    /// Прогресс монотонный: классификация занимает шкалу 0..(total-changed),
-    /// фаза диффа продолжает её до total. Ошибки доступа не прерывают прогон:
-    /// файл уходит в Candidate, и фаза диффа повторит попытку уже с попаданием
-    /// в статистику ошибок.
+    /// Хеширование разделено по сторонам OLD/NEW: первые потоки берут очередь
+    /// OLD, остальные - NEW («поток 1 - OLD, поток 2 - NEW»), опустевшая
+    /// сторона добирается чужими потоками. Файл классифицируется вторым
+    /// завершителем обеих сторон (синхронизация через полный барьер
+    /// Interlocked) либо сразу решается без чтения (файл только с одной
+    /// стороны, разный размер, недоступные метаданные). Прогресс монотонный:
+    /// cur = готово - изменено, часть шкалы изменённых резервируется фазе
+    /// диффа; sideProgress даёт раздельный по-сторонний прогресс для
+    /// подкарточек «Поток 1 (OLD) / Поток 2 (NEW)». Ошибки доступа не
+    /// прерывают прогон: файл уходит в Candidate, и фаза диффа повторит
+    /// попытку уже с попаданием в статистику ошибок.
     /// </summary>
     private static EntryKind[] Classify(
         List<string> rels,
         Dictionary<string, string> oldFiles,
         Dictionary<string, string> newFiles,
         Action<int, int, string>? progress,
+        Action<bool, int, int>? sideProgress,
         int workers,
         CancellationToken ct)
     {
@@ -322,47 +333,123 @@ public static class DirectoriesDiffService
         var kinds = new EntryKind[total];
         int done = 0;
         int changed = 0;
-        var options = new ParallelOptions
+
+        void Decide(int i, EntryKind kind)
         {
-            CancellationToken = ct,
-            MaxDegreeOfParallelism = workers,
-        };
-        Parallel.For(0, total, options, i =>
+            kinds[i] = kind;
+            if (kind != EntryKind.Same) Interlocked.Increment(ref changed);
+            int doneNow = Interlocked.Increment(ref done);
+            progress?.Invoke(doneNow - changed, total, rels[i]);
+        }
+
+        // Предварительный проход без чтения содержимого: существование и
+        // размеры. Решённые файлы сразу попадают в статистику, хешируемые
+        // (одинаковый размер с обеих сторон) - в очереди сторон
+        var hashable = new List<int>();
+        for (int i = 0; i < total; i++)
         {
+            ct.ThrowIfCancellationRequested();
             var rel = rels[i];
+            var oldPath = oldFiles.GetValueOrDefault(rel);
+            var newPath = newFiles.GetValueOrDefault(rel);
+            if (oldPath == null) { Decide(i, EntryKind.Added); continue; }
+            if (newPath == null) { Decide(i, EntryKind.Deleted); continue; }
+            long oldLen, newLen;
             try
             {
-                var oldPath = oldFiles.GetValueOrDefault(rel);
-                var newPath = newFiles.GetValueOrDefault(rel);
-                if (oldPath == null) kinds[i] = EntryKind.Added;
-                else if (newPath == null) kinds[i] = EntryKind.Deleted;
-                else if (new FileInfo(oldPath).Length != new FileInfo(newPath).Length)
-                    kinds[i] = EntryKind.Candidate; // решение - по содержимому в фазе диффа
-                else
-                {
-                    var (binA, hashA) = HashFile(oldPath);
-                    var (binB, hashB) = HashFile(newPath);
-                    if (hashA.AsSpan().SequenceEqual(hashB))
-                        kinds[i] = EntryKind.Same; // байты равны - в т.ч. пара бинарников (не «differ»)
-                    else if (binA || binB)
-                        kinds[i] = EntryKind.BinaryDiffer; // оба бинарника или бинарник против текста
-                    else
-                        kinds[i] = EntryKind.Candidate; // оба текста, байты различаются
-                }
+                oldLen = new FileInfo(oldPath).Length;
+                newLen = new FileInfo(newPath).Length;
             }
             catch
             {
-                // Файл мог исчезнуть или оказаться заблокированным: решение за
-                // фазой диффа - там ошибка попадёт в статистику как раньше
-                kinds[i] = EntryKind.Candidate;
+                Decide(i, EntryKind.Candidate); // метаданные недоступны - решит фаза диффа
+                continue;
             }
-            // Счётчик различий увеличивается до done: часть шкалы, приходящаяся
-            // на изменённые файлы, резервируется фазе диффа - cur не превышает
-            // (total-changed) и никогда не откатывается назад
-            if (kinds[i] != EntryKind.Same) Interlocked.Increment(ref changed);
-            int doneNow = Interlocked.Increment(ref done);
-            progress?.Invoke(doneNow - changed, total, rel);
-        });
+            if (oldLen != newLen) { Decide(i, EntryKind.Candidate); continue; }
+            hashable.Add(i);
+        }
+
+        int m = hashable.Count;
+        if (m > 0)
+        {
+            var oldSide = new (bool bin, byte[]? hash)[m];
+            var newSide = new (bool bin, byte[]? hash)[m];
+            var sideState = new int[m]; // число прочитанных сторон файла: 0..2
+            int oldCursor = 0, newCursor = 0, oldDone = 0, newDone = 0;
+
+            // Половина потоков - OLD, половина - NEW (нечётное число: OLD больше
+            // на одного); опустевшую свою очередь поток добирает у другой стороны
+            int oldThreads = workers - workers / 2;
+            var options = new ParallelOptions
+            {
+                CancellationToken = ct,
+                MaxDegreeOfParallelism = workers,
+            };
+
+            // p - позиция в hashable (индекс массивов сторон), rel-индекс - hashable[p]
+            void ReadSide(int p, bool isOld)
+            {
+                // Обе стороны существуют (файл попал в hashable): путь есть
+                var rel = rels[hashable[p]];
+                string path = isOld ? oldFiles[rel] : newFiles[rel];
+                (bool bin, byte[]? hash) res;
+                try
+                {
+                    var (b, h) = HashFile(path);
+                    res = (b, h);
+                }
+                catch
+                {
+                    res = (false, null); // файл исчез/заблокирован - решит фаза диффа
+                }
+                if (isOld) oldSide[p] = res; else newSide[p] = res;
+                int doneSide = isOld ? Interlocked.Increment(ref oldDone)
+                                     : Interlocked.Increment(ref newDone);
+                sideProgress?.Invoke(isOld, doneSide, m);
+            }
+
+            void Worker(int t)
+            {
+                bool home = t < oldThreads;
+                ref int ownCur = ref home ? ref oldCursor : ref newCursor;
+                ref int otherCur = ref home ? ref newCursor : ref oldCursor;
+                while (true)
+                {
+                    int k = Interlocked.Increment(ref ownCur);
+                    bool side = home;
+                    if (k > m)
+                    {
+                        // Своя сторона исчерпана - помочь другой; обе пусты - выход
+                        k = Interlocked.Increment(ref otherCur);
+                        if (k > m) return;
+                        side = !home;
+                    }
+                    ct.ThrowIfCancellationRequested();
+                    int p = k - 1;
+                    ReadSide(p, side);
+                    // Второй завершитель обеих сторон сравнивает хеши: полные
+                    // барьеры Interlocked гарантируют видимость записи первой
+                    // стороны (запись до инкремента, чтение после своего)
+                    if (Interlocked.Increment(ref sideState[p]) == 2)
+                    {
+                        var a = oldSide[p];
+                        var b = newSide[p];
+                        EntryKind kind;
+                        if (a.hash == null || b.hash == null)
+                            kind = EntryKind.Candidate; // ошибка чтения стороны
+                        else if (a.hash.AsSpan().SequenceEqual(b.hash))
+                            kind = EntryKind.Same; // байты равны - в т.ч. пара бинарников
+                        else if (a.bin || b.bin)
+                            kind = EntryKind.BinaryDiffer; // бинарники или бинарник против текста
+                        else
+                            kind = EntryKind.Candidate; // оба текста, байты различаются
+                        Decide(hashable[p], kind);
+                    }
+                }
+            }
+
+            Parallel.For(0, workers, options, Worker);
+        }
         return kinds;
     }
 
@@ -825,15 +912,18 @@ public static class DirectoriesDiffService
     /// Хеширование внутри модуля - ModuleHashWorkers потоков: логические ядра
     /// делятся на воркеров (4 воркера на 8-поточной машине = 2 потока на модуль).
     /// </summary>
-    /// <param name="log">Готовая строка для журнала страницы (префиксы [T№][модуль] ставятся здесь).</param>
-    /// <param name="progress">(поток, модуль, cur, total) - прогресс по файлам для карточки потока.</param>
-    /// <param name="threadModule">(поток, модуль | null) - карточка: текущий модуль / поток свободен.</param>
+    /// <param name="log">Готовая строка для журнала страницы (префиксы [Я№][модуль] ставятся здесь).</param>
+    /// <param name="progress">(поток, модуль, cur, total) - прогресс по файлам для карточки ядра.</param>
+    /// <param name="sideProgress">(поток, модуль, isOld, cur, total) - раздельный прогресс
+    /// сторон хеширования для подкарточек «Поток 1 (OLD) / Поток 2 (NEW)».</param>
+    /// <param name="threadModule">(поток, модуль | null) - карточка: текущий модуль / ядро свободно.</param>
     /// <param name="moduleDone">(готово, всего) - счётчик завершённых модулей.</param>
     public static async Task<ModuleRunResult> RunModulesAsync(
         IReadOnlyList<ModuleInfo> modules, string oldDir, string newDir, string outDir,
         int context, IReadOnlyList<string> patterns, bool skipBinary,
         Action<string> log,
         Action<int, string, int, int> progress,
+        Action<int, string, bool, int, int> sideProgress,
         Action<int, string?> threadModule,
         Action<int, int> moduleDone,
         CancellationToken ct)
@@ -851,8 +941,8 @@ public static class DirectoriesDiffService
             log($"Файлов в корне OLD/NEW (вне подпапок-модулей): {rootFiles} - не сравниваются");
 
         var pools = BuildPools(modules, workers);
-        log($"Потоков: {workers}; хеширование: {hashThreads} потоков на модуль; распределение: " +
-            string.Join(", ", pools.Select((p, i) => $"T{i + 1} - {p.Count} мод. / {SizeText(p.Sum(m => m.SizeBytes))}")));
+        log($"Ядер: {workers}; хеширование: {hashThreads} потоков на модуль (OLD/NEW); распределение: " +
+            string.Join(", ", pools.Select((p, i) => $"Я{i + 1} - {p.Count} мод. / {SizeText(p.Sum(m => m.SizeBytes))}")));
 
         var queues = pools.Select(p => new ConcurrentQueue<ModuleInfo>(p)).ToArray();
         var outcomes = new ConcurrentBag<ModuleOutcome>();
@@ -879,7 +969,7 @@ public static class DirectoriesDiffService
                 if (mod == null) break; // все модули распределены и обработаны
 
                 threadModule(t, mod.Name);
-                log($"[T{t + 1}][{mod.Name}] старт, размер {SizeText(mod.SizeBytes)}");
+                log($"[Я{t + 1}][{mod.Name}] старт, размер {SizeText(mod.SizeBytes)}");
 
                 var moduleOutDir = Path.Combine(outDir, mod.Name);
                 Directory.CreateDirectory(moduleOutDir);
@@ -896,13 +986,14 @@ public static class DirectoriesDiffService
                         line =>
                         {
                             if (line.Contains("[WARNING]") || line.Contains("[ERROR]"))
-                                log($"[T{t + 1}][{mod.Name}] {line}");
+                                log($"[Я{t + 1}][{mod.Name}] {line}");
                         },
                         (cur, tot, _) => progress(t, mod.Name, cur, tot),
                         // Хеширование делит ядра между воркерами модулей: при
                         // многих модулях - по 1 потоку, при малом числе крупных
                         // (qt/boost) - простаивающие ядра заняты внутри модуля
-                        ct, skipBinary, hashWorkers: hashThreads);
+                        ct, skipBinary, hashWorkers: hashThreads,
+                        (isOld, cur, tot) => sideProgress(t, mod.Name, isOld, cur, tot));
 
                     // Текстовые изменения определяют «есть ли что показать»:
                     // модуль, изменившийся только пропущенными двоичными, - без изменений

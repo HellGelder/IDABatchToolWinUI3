@@ -497,7 +497,7 @@
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Text="Потоки" Style="{StaticResource GroupHeaderStyle}" />
+                                <TextBlock Text="Ядра" Style="{StaticResource GroupHeaderStyle}" />
                                 <TextBlock x:Name="GitModulesProgress" Grid.Column="1" Text="Готово 0/0"
                                            FontSize="11" HorizontalAlignment="Right" VerticalAlignment="Center"
                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
@@ -510,7 +510,7 @@
                                 </ItemsControl.ItemsPanel>
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate x:DataType="models:ThreadCardViewModel">
-                                        <Border Width="176" Padding="10,7"
+                                        <Border Width="196" Padding="10,7"
                                                 Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                                                 BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                                                 BorderThickness="1" CornerRadius="6">
@@ -530,6 +530,13 @@
                                                            ToolTipService.ToolTip="{x:Bind ModuleText, Mode=OneWay}" />
                                                 <TextBlock Text="{x:Bind ProgressText, Mode=OneWay}" FontSize="10"
                                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                <!-- Подкарточки сторон хеширования: Поток 1 - OLD, Поток 2 - NEW -->
+                                                <TextBlock Text="{x:Bind Side1Text, Mode=OneWay}" FontSize="9"
+                                                           Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                                           TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Text="{x:Bind Side2Text, Mode=OneWay}" FontSize="9"
+                                                           Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                                           TextTrimming="CharacterEllipsis" />
                                             </StackPanel>
                                         </Border>
                                     </DataTemplate>

@@ -48,10 +48,10 @@
     "semantic_hash": ""
   },
   "Models/ThreadCardViewModel.cs": {
-    "mtime": 1793025951.3530278,
-    "seen": 1793026571.8380249,
-    "ast_hash": "939f35f03847ff260666cfc33054b686",
-    "semantic_hash": "939f35f03847ff260666cfc33054b686"
+    "mtime": 1796200837.3170996,
+    "seen": 1796201324.1619031,
+    "ast_hash": "6d62a5ff8e90016a9ef3ac4413d30b42",
+    "semantic_hash": ""
   },
   "Pages/AnalysisPage.xaml": {
     "mtime": 1793025951.355906,
@@ -66,15 +66,15 @@
     "semantic_hash": ""
   },
   "Pages/DiffPage.xaml": {
-    "mtime": 1796047602.369064,
-    "seen": 1796047953.9236782,
-    "ast_hash": "50c3333676bc4cbddeaf651d5726d4f9",
+    "mtime": 1796200847.5715141,
+    "seen": 1796201324.1619153,
+    "ast_hash": "672ea02134373c6f5151b779979859a2",
     "semantic_hash": ""
   },
   "Pages/DiffPage.xaml.cs": {
-    "mtime": 1796047623.4689238,
-    "seen": 1796047953.9236822,
-    "ast_hash": "22c6ec5ea26739cb439aefc289642c7a",
+    "mtime": 1796200850.7911747,
+    "seen": 1796201324.1619182,
+    "ast_hash": "ba0d07c744860565eae882faaa6fe55c",
     "semantic_hash": ""
   },
   "Pages/SettingsPage.xaml": {
@@ -138,9 +138,9 @@
     "semantic_hash": ""
   },
   "Services/DirectoriesDiffService.cs": {
-    "mtime": 1796198112.2198017,
-    "seen": 1796198648.491149,
-    "ast_hash": "83d2b5c8a7c2566a672c2ee1f4bd2ccb",
+    "mtime": 1796200962.104977,
+    "seen": 1796201324.161969,
+    "ast_hash": "68124efd02062263e6faece55f1e6074",
     "semantic_hash": ""
   },
   "Services/ExecutableFinder.cs": {
@@ -378,9 +378,9 @@
     "semantic_hash": ""
   },
   "version.txt": {
-    "mtime": 1796198112.2360806,
-    "seen": 1796198648.4916995,
-    "ast_hash": "bf96fb2f45d7576fdd7cc2ff5a21f258",
+    "mtime": 1796201027.4917047,
+    "seen": 1796201324.162216,
+    "ast_hash": "05eba4c67be733f8e9f4cc0553bb576f",
     "semantic_hash": ""
   },
   "sfb-logo.png": {
@@ -732,9 +732,9 @@
     "semantic_hash": ""
   },
   "tests/IDABatchToolWinUI.Tests/DirectoriesDiffServiceTests.cs": {
-    "mtime": 1796198436.5605927,
-    "seen": 1796198648.49155,
-    "ast_hash": "dc80e1bcac2b88d5ac6e8f1d7a92fe55",
+    "mtime": 1796201007.229206,
+    "seen": 1796201324.1621284,
+    "ast_hash": "db5629f8a978fa2ece9fc38d3195f23b",
     "semantic_hash": ""
   }
 }

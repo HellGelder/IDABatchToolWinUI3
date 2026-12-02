@@ -32,6 +32,8 @@ public sealed partial class DiffPage : Page
     private readonly Queue<string> _gitPendingLog = new();
     private string?[] _gitPendingModule = Array.Empty<string?>();
     private (int Cur, int Total)[] _gitPendingProgress = Array.Empty<(int, int)>();
+    // Раздельный прогресс сторон хеширования: на ядро два слота - OLD (0) и NEW (1)
+    private (int Cur, int Total)[][] _gitPendingSides = Array.Empty<(int, int)[]>();
     private string? _gitPendingStatus;
     private int _gitDone, _gitTotal;
     private List<ThreadCardViewModel> _threadCards = new();
@@ -1065,6 +1067,8 @@ public sealed partial class DiffPage : Page
             _gitPendingLog.Clear();
             _gitPendingModule = new string?[workers];
             _gitPendingProgress = new (int, int)[workers];
+            _gitPendingSides = Enumerable.Range(0, workers)
+                .Select(_ => new (int Cur, int Total)[2]).ToArray();
             _gitDone = 0;
             _gitTotal = 0;
             _gitPendingStatus = null;
@@ -1116,10 +1120,13 @@ public sealed partial class DiffPage : Page
         {
             string? module;
             (int cur, int total) prog;
+            (int cur, int total) side0, side1;
             lock (_gitUiGate)
             {
                 module = _gitPendingModule[t];
                 prog = _gitPendingProgress[t];
+                side0 = _gitPendingSides[t][0];
+                side1 = _gitPendingSides[t][1];
             }
             if (module == null)
             {
@@ -1128,6 +1135,10 @@ public sealed partial class DiffPage : Page
             }
             if (cards[t].ModuleText != module) cards[t].SetModule(module);
             if (prog.total > 0) cards[t].SetProgress(prog.cur, prog.total);
+            // Подкарточки сторон: VM не поднимает PropertyChanged на ту же строку,
+            // так что частота тиков лишних перерисовок не даёт
+            cards[t].SetSideProgress(0, side0.cur, side0.total);
+            cards[t].SetSideProgress(1, side1.cur, side1.total);
         }
 
         lock (_gitUiGate)
@@ -1195,7 +1206,8 @@ public sealed partial class DiffPage : Page
             return;
         }
 
-        // Карточки потоков: по одной на воркер; обновления - через батч-таймер
+        // Карточки ядер: по одной на воркер, внутри - подкарточки сторон
+        // хеширования (Поток 1 OLD / Поток 2 NEW); обновления - через батч-таймер
         var workers = Math.Min(4, modules.Count);
         _threadCards = Enumerable.Range(1, workers).Select(i => new ThreadCardViewModel(i)).ToList();
         GitThreadsItems.ItemsSource = _threadCards;
@@ -1211,6 +1223,13 @@ public sealed partial class DiffPage : Page
                 {
                     _gitPendingModule[t] = mod;
                     _gitPendingProgress[t] = (cur, total);
+                }
+            },
+            (t, mod, isOld, cur, total) =>
+            {
+                lock (_gitUiGate)
+                {
+                    _gitPendingSides[t][isOld ? 0 : 1] = (cur, total);
                 }
             },
             (t, mod) =>
@@ -1238,7 +1257,7 @@ public sealed partial class DiffPage : Page
 
         var changedCount = result.Outcomes.Count(o => o.Kind != "unchanged");
         GitStatusText.Text = $"Готово: модулей {result.TotalModules}, с изменениями {changedCount} " +
-                             $"(потоков {result.Workers}) - отчёт: «Сгенерировать HTML-отчёт»";
+                             $"(ядер {result.Workers}) - отчёт: «Сгенерировать HTML-отчёт»";
 
         var entries = result.Outcomes.Select(o => new ModuleManifestEntry(
             o.Module, o.Kind,
