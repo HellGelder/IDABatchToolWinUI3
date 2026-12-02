@@ -245,8 +245,8 @@ public sealed class DirectoriesDiffServiceTests : IDisposable
         var result = await DirectoriesDiffService.RunModulesAsync(
             modules,
             Path.Combine(_dir, "mold"), Path.Combine(_dir, "mnew"), outDir,
-            DirectoriesDiffService.DefaultContext, Patterns,
-            _ => { }, (_, _, _, _) => { }, _ => { }, (_, _) => { },
+            DirectoriesDiffService.DefaultContext, Patterns, false,
+            _ => { }, (_, _, _, _) => { }, (_, _) => { }, (_, _) => { },
             CancellationToken.None);
 
         var byName = result.Outcomes.ToDictionary(o => o.Module);
