@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Globalization;
+using System.IO.Enumeration;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -102,10 +103,13 @@ public static class DirectoriesDiffService
         L("INFO", "Исключения: " + (patterns.Count > 0 ? string.Join(", ", patterns) : "(нет)"));
         L("INFO", IsFullContext(context) ? "Полный дифф (все строки файлов)" : $"Строк контекста: {context}");
 
-        // Обход папок - один раз на сторону; отсутствующая сторона даёт пустой
-        // набор (модуль «новый»/«удалён целиком») без предупреждений о доступе
-        var (oldFiles, _) = CollectSide(oldDir, "OLD", patterns, L, ct);
-        var (newFiles, _) = CollectSide(newDir, "NEW", patterns, L, ct);
+        // Пул потоков один на весь прогон стороны модуля: обход, хеширование
+        int workers = hashWorkers > 0 ? hashWorkers : Math.Clamp(Environment.ProcessorCount, 1, 8);
+
+        // Обе стороны обходятся параллельно одним пулом: подкаталоги OLD и NEW
+        // делят одни и те же потоки; отсутствующая сторона даёт пустой набор
+        // (модуль «новый»/«удалён целиком») без предупреждений о доступе
+        var (oldFiles, newFiles, _) = CollectBoth(oldDir, newDir, patterns, L, workers, ct);
 
         var rels = oldFiles.Keys.Union(newFiles.Keys).OrderBy(k => k, StringComparer.Ordinal).ToList();
         int total = rels.Count;
@@ -118,7 +122,6 @@ public static class DirectoriesDiffService
         // неизменённые файлы без декодирования содержимого - пофайловое
         // сравнение получает только реальные различия
         L("INFO", "Проверка контрольных сумм OLD/NEW (SHA-256)...");
-        int workers = hashWorkers > 0 ? hashWorkers : Math.Clamp(Environment.ProcessorCount, 1, 8);
         var kinds = Classify(rels, oldFiles, newFiles, progress, sideProgress, workers, ct);
 
         var modified = new List<string>();
@@ -230,69 +233,133 @@ public static class DirectoriesDiffService
     // ───────────────────── обход директорий ─────────────────────
 
     /// <summary>
-    /// Обход одной стороны сравнения. Корень отсутствует - пустой набор и
-    /// INFO в журнал (модуль «новый»/«удалён целиком»), вместо предупреждений
-    /// о недоступных путях. Ключи - относительные пути в нижнем регистре.
+    /// Опции перечисления для обхода: одна операция на каталог вместо
+    /// GetDirectories + GetFiles, скрытые/системные не пропускаются
+    /// (AttributesToSkip = 0), недоступные каталоги дают исключение - ловим
+    /// и пишем WARNING, не прерывая обход остального.
     /// </summary>
-    private static (Dictionary<string, string> files, int excluded) CollectSide(
-        string root, string label, IReadOnlyList<string> patterns,
-        Action<string, string> log, CancellationToken ct)
+    private static readonly EnumerationOptions WalkOptions = new()
     {
-        if (!Directory.Exists(root))
-        {
-            log("INFO", $"{label} отсутствует: {root}");
-            return (new Dictionary<string, string>(StringComparer.Ordinal), 0);
-        }
-        log("INFO", $"Обход папки {label}: {root}");
-        var (files, excluded) = Collect(root, patterns, log, ct);
-        log("INFO", $"{label}: найдено файлов {files.Count}, пропущено по исключениям {excluded}");
-        return (files, excluded);
-    }
+        AttributesToSkip = 0,
+        IgnoreInaccessible = false,
+        RecurseSubdirectories = false,
+        ReturnSpecialDirectories = false,
+    };
 
-    private static (Dictionary<string, string> files, int excluded) Collect(
-        string root, IReadOnlyList<string> patterns, Action<string, string> log, CancellationToken ct)
+    /// <summary>
+    /// Обход обеих сторон одним пулом потоков. Очередь - тройки (сторона,
+    /// каталог, rel-префикс); каждый каталог сканируется одной операцией
+    /// EnumerateFileSystemInfos, найденные подкаталоги возвращаются в общую
+    /// очередь. Учёт незавершённых через Interlocked: элемент держит кредит
+    /// с момента постановки до конца обработки, поток выходит только когда
+    /// очередь пуста и кредитов нет - значит, пополнить её некому. Точки
+    /// повторной обработки (junction/symlink-каталоги) не обходятся - защита
+    /// от циклов; symlink-файлы учитываются как обычные файлы. Файлы
+    /// накапливаются в локальных словарях потоков и сливаются в конце -
+    /// без блокировок на каждый файл; ключи - относительные пути в нижнем
+    /// регистре (порядок вставки не важен, rels позже сортируются).
+    /// </summary>
+    private static (Dictionary<string, string> oldFiles, Dictionary<string, string> newFiles, int excluded)
+        CollectBoth(string oldDir, string newDir, IReadOnlyList<string> patterns,
+            Action<string, string> log, int workers, CancellationToken ct)
     {
-        var files = new Dictionary<string, string>(StringComparer.Ordinal);
-        int excluded = 0;
+        bool hasOld = Directory.Exists(oldDir);
+        bool hasNew = Directory.Exists(newDir);
+        if (!hasOld) log("INFO", $"OLD отсутствует: {oldDir}");
+        if (!hasNew) log("INFO", $"NEW отсутствует: {newDir}");
+        if (!hasOld && !hasNew)
+            return (new Dictionary<string, string>(StringComparer.Ordinal),
+                    new Dictionary<string, string>(StringComparer.Ordinal), 0);
+        if (hasOld) log("INFO", $"Обход папки OLD: {oldDir}");
+        if (hasNew) log("INFO", $"Обход папки NEW: {newDir}");
 
-        void Walk(string dir, string relPrefix)
+        var queue = new ConcurrentQueue<(int Side, string Dir, string RelPrefix)>();
+        int pending = 0;
+        var warnings = new ConcurrentQueue<string>();
+        var localDicts = new Dictionary<string, string>[workers][];
+        var excludedCounts = new int[workers][];
+        for (int t = 0; t < workers; t++)
         {
-            ct.ThrowIfCancellationRequested();
-            string[] subDirs;
-            try { subDirs = Directory.GetDirectories(dir); }
-            catch (Exception e)
-            {
-                log("WARNING", $"Обход: нет доступа к «{dir}»: {e.Message}");
-                return;
-            }
-            foreach (var d in subDirs)
-            {
-                var name = Path.GetFileName(d);
-                var rel = relPrefix.Length == 0 ? name : relPrefix + "/" + name;
-                if (IsExcluded(rel, patterns)) { excluded++; continue; }
-                Walk(d, rel);
-            }
-
-            string[] fs;
-            try { fs = Directory.GetFiles(dir); }
-            catch (Exception e)
-            {
-                log("WARNING", $"Обход: нет доступа к «{dir}»: {e.Message}");
-                return;
-            }
-            foreach (var f in fs)
-            {
-                var name = Path.GetFileName(f);
-                var rel = relPrefix.Length == 0 ? name : relPrefix + "/" + name;
-                if (IsExcluded(rel, patterns)) { excluded++; continue; }
-                // Ключ в нижнем регистре: пара OLD/NEW сопоставляется без учёта
-                // регистра (на Windows FS два имени одного файла невозможны)
-                files[rel.ToLowerInvariant()] = f;
-            }
+            localDicts[t] = new[] { new Dictionary<string, string>(StringComparer.Ordinal),
+                                    new Dictionary<string, string>(StringComparer.Ordinal) };
+            excludedCounts[t] = new[] { 0, 0 };
         }
 
-        Walk(root, "");
-        return (files, excluded);
+        void Enqueue(int side, string dir, string relPrefix)
+        {
+            Interlocked.Increment(ref pending);
+            queue.Enqueue((side, dir, relPrefix));
+        }
+
+        if (hasOld) Enqueue(0, oldDir, "");
+        if (hasNew) Enqueue(1, newDir, "");
+
+        void Worker(int t)
+        {
+            var local = localDicts[t];
+            var excludedLocal = excludedCounts[t];
+            while (true)
+            {
+                if (queue.TryDequeue(out var item))
+                {
+                    var (side, dir, relPrefix) = item;
+                    var files = local[side];
+                    try
+                    {
+                        foreach (var entry in new DirectoryInfo(dir).EnumerateFileSystemInfos("*", WalkOptions))
+                        {
+                            ct.ThrowIfCancellationRequested();
+                            var name = entry.Name;
+                            var rel = relPrefix.Length == 0 ? name : relPrefix + "/" + name;
+                            var attr = entry.Attributes;
+                            if ((attr & FileAttributes.Directory) != 0)
+                            {
+                                if (IsExcluded(rel, patterns)) { excludedLocal[side]++; continue; }
+                                if ((attr & FileAttributes.ReparsePoint) != 0)
+                                    warnings.Enqueue($"Обход: точка повторной обработки не обходится: {entry.FullName}");
+                                else
+                                    Enqueue(side, entry.FullName, rel);
+                            }
+                            else
+                            {
+                                if (IsExcluded(rel, patterns)) { excludedLocal[side]++; continue; }
+                                // Ключ в нижнем регистре: пара OLD/NEW сопоставляется
+                                // без учёта регистра (на Windows FS два имени одного
+                                // файла невозможны)
+                                files[rel.ToLowerInvariant()] = entry.FullName;
+                            }
+                        }
+                    }
+                    catch (Exception e)
+                    {
+                        warnings.Enqueue($"Обход: нет доступа к «{dir}»: {e.Message}");
+                    }
+                    Interlocked.Decrement(ref pending);
+                }
+                else if (Interlocked.CompareExchange(ref pending, 0, 0) == 0)
+                {
+                    return; // очередь пуста и ничто не может её пополнить
+                }
+            }
+        }
+
+        Parallel.For(0, workers, new ParallelOptions { CancellationToken = ct }, Worker);
+
+        foreach (var w in warnings) log("WARNING", w);
+
+        var oldFiles = new Dictionary<string, string>(StringComparer.Ordinal);
+        var newFiles = new Dictionary<string, string>(StringComparer.Ordinal);
+        int excludedOld = 0, excludedNew = 0;
+        for (int t = 0; t < workers; t++)
+        {
+            foreach (var (key, value) in localDicts[t][0]) oldFiles[key] = value;
+            foreach (var (key, value) in localDicts[t][1]) newFiles[key] = value;
+            excludedOld += excludedCounts[t][0];
+            excludedNew += excludedCounts[t][1];
+        }
+        if (hasOld) log("INFO", $"OLD: найдено файлов {oldFiles.Count}, пропущено по исключениям {excludedOld}");
+        if (hasNew) log("INFO", $"NEW: найдено файлов {newFiles.Count}, пропущено по исключениям {excludedNew}");
+        return (oldFiles, newFiles, excludedOld + excludedNew);
     }
 
     /// <summary>Итог классификации rel-пути по размерам и SHA-256, до чтения
@@ -331,15 +398,35 @@ public static class DirectoriesDiffService
     {
         int total = rels.Count;
         var kinds = new EntryKind[total];
-        int done = 0;
-        int changed = 0;
+
+        // Счётчики «готово/изменено» упакованы в один long и наращиваются
+        // ОДНИМ Interlocked.Add - пара читается атомарно, без рассогласования
+        // между done и changed. Публикация прогресса - под замком и только
+        // строго возрастающим значением: порядок вызовов из параллельных
+        // потоков не совпадает с порядком инкрементов, и монотонность должна
+        // гарантироваться ДО постановки в очередь потребителя (проверка вне
+        // замка оставляет окно между решением и публикацией - ловилось
+        // стресс-тестом: 2/2 уходит в очередь раньше 1/2)
+        long stateBits = 0;
+        var progressGate = new object();
+        int reported = 0;
 
         void Decide(int i, EntryKind kind)
         {
             kinds[i] = kind;
-            if (kind != EntryKind.Same) Interlocked.Increment(ref changed);
-            int doneNow = Interlocked.Increment(ref done);
-            progress?.Invoke(doneNow - changed, total, rels[i]);
+            long delta = (1L << 32) | (kind != EntryKind.Same ? 1L : 0L);
+            long state = Interlocked.Add(ref stateBits, delta);
+            int doneNow = (int)(state >> 32);
+            int changedNow = (int)(state & 0xFFFFFFFFL);
+            int cur = doneNow - changedNow;
+            lock (progressGate)
+            {
+                if (reported < cur)
+                {
+                    reported = cur;
+                    progress?.Invoke(cur, total, rels[i]);
+                }
+            }
         }
 
         // Предварительный проход без чтения содержимого: существование и
@@ -376,6 +463,7 @@ public static class DirectoriesDiffService
             var newSide = new (bool bin, byte[]? hash)[m];
             var sideState = new int[m]; // число прочитанных сторон файла: 0..2
             int oldCursor = 0, newCursor = 0, oldDone = 0, newDone = 0;
+            var sideReported = new int[2]; // опубликованный максимум: [0]=OLD, [1]=NEW
 
             // Половина потоков - OLD, половина - NEW (нечётное число: OLD больше
             // на одного); опустевшую свою очередь поток добирает у другой стороны
@@ -405,7 +493,18 @@ public static class DirectoriesDiffService
                 if (isOld) oldSide[p] = res; else newSide[p] = res;
                 int doneSide = isOld ? Interlocked.Increment(ref oldDone)
                                      : Interlocked.Increment(ref newDone);
-                sideProgress?.Invoke(isOld, doneSide, m);
+                // Публикация под тем же замком, что и общий прогресс: решение
+                // «публиковать ли» и постановка в очередь атомарны, порядок
+                // событий в потребителе строго монотонный по каждой стороне
+                lock (progressGate)
+                {
+                    var slot = isOld ? 0 : 1;
+                    if (sideReported[slot] < doneSide)
+                    {
+                        sideReported[slot] = doneSide;
+                        sideProgress?.Invoke(isOld, doneSide, m);
+                    }
+                }
             }
 
             void Worker(int t)
@@ -825,13 +924,28 @@ public static class DirectoriesDiffService
         }
 
         var list = new List<ModuleInfo>();
+        var pendingSizes = new List<(string Key, string? OldPath, string? NewPath)>();
         foreach (var (key, (oldName, newName)) in pairs)
         {
             var oldPath = oldName == null ? null : Path.Combine(oldDir, oldName);
             var newPath = newName == null ? null : Path.Combine(newDir, newName);
-            var size = Math.Max(oldPath == null ? 0 : SafeDirSize(oldPath), newPath == null ? 0 : SafeDirSize(newPath));
-            list.Add(new ModuleInfo(key, oldPath, newPath, size));
+            pendingSizes.Add((key, oldPath, newPath));
         }
+
+        // Размеры модулей - параллельно: SafeDirSize для крупного корпуса
+        // (qt/boost) сам по себе полный обход дерева обеих сторон, и
+        // последовательный перебор модулей удваивал время старта
+        var sizes = new long[pendingSizes.Count];
+        Parallel.For(0, pendingSizes.Count, new ParallelOptions
+        {
+            MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount, 1, 8),
+        }, i => sizes[i] = Math.Max(
+            pendingSizes[i].OldPath == null ? 0 : SafeDirSize(pendingSizes[i].OldPath!),
+            pendingSizes[i].NewPath == null ? 0 : SafeDirSize(pendingSizes[i].NewPath!)));
+
+        for (int i = 0; i < pendingSizes.Count; i++)
+            list.Add(new ModuleInfo(pendingSizes[i].Key, pendingSizes[i].OldPath,
+                pendingSizes[i].NewPath, sizes[i]));
         return list;
     }
 
@@ -843,28 +957,30 @@ public static class DirectoriesDiffService
         foreach (var d in dirs) yield return Path.GetFileName(d);
     }
 
+    /// <summary>Опции рекурсивного перечисления для замера размера: одна
+    /// операция на каталог, данные поиска уже содержат длину файла (без
+    /// extra-запроса на файл), недоступные подкаталоги молча пропускаются,
+    /// точки повторной обработки не обходятся.</summary>
+    private static readonly EnumerationOptions SizeOptions = new()
+    {
+        AttributesToSkip = FileAttributes.ReparsePoint,
+        IgnoreInaccessible = true,
+        RecurseSubdirectories = true,
+        ReturnSpecialDirectories = false,
+    };
+
     /// <summary>Суммарный размер файлов каталога (рекурсивно, без чтения содержимого);
     /// недоступные подкаталоги пропускаются.</summary>
     public static long SafeDirSize(string root)
     {
         long total = 0;
-        var pending = new Stack<string>();
-        pending.Push(root);
-        while (pending.Count > 0)
+        try
         {
-            var dir = pending.Pop();
-            string[] files;
-            try { files = Directory.GetFiles(dir); }
-            catch { continue; }
-            foreach (var f in files)
-            {
-                try { total += new FileInfo(f).Length; } catch { }
-            }
-            string[] sub;
-            try { sub = Directory.GetDirectories(dir); }
-            catch { continue; }
-            foreach (var d in sub) pending.Push(d);
+            foreach (var entry in new DirectoryInfo(root).EnumerateFileSystemInfos("*", SizeOptions))
+                if (entry is FileInfo file)
+                    total += file.Length;
         }
+        catch { }
         return total;
     }
 

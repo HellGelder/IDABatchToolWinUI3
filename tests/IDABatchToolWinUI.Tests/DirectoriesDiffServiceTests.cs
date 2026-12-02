@@ -321,4 +321,86 @@ public sealed class DirectoriesDiffServiceTests : IDisposable
         // Новый модуль (только NEW): классификация без чтения - событий сторон нет
         Assert.DoesNotContain(list, e => e.Mod == "beta");
     }
+
+    /// <summary>Стресс-регрессия гонки публикации прогресса (ловилась без
+    /// атомарности «решение+постановка в очередь»): события сторон обязаны
+    /// приходить монотонно, последнее событие каждой стороны - полное M/M.</summary>
+    [Fact]
+    public async Task RunModulesAsync_SideProgressMonotonicStress()
+    {
+        var report = new List<string>();
+        for (int iter = 0; iter < 150 && report.Count == 0; iter++)
+        {
+            var root = Path.Combine(_dir, $"it{iter}");
+            Directory.CreateDirectory(Path.Combine(root, "mold", "alpha"));
+            Directory.CreateDirectory(Path.Combine(root, "mnew", "alpha"));
+            Directory.CreateDirectory(Path.Combine(root, "mnew", "beta"));
+            File.WriteAllText(Path.Combine(root, "mold", "alpha", "a.txt"), "1\n");
+            File.WriteAllText(Path.Combine(root, "mnew", "alpha", "a.txt"), "2\n");
+            File.WriteAllText(Path.Combine(root, "mold", "alpha", "c.txt"), "same\n");
+            File.WriteAllText(Path.Combine(root, "mnew", "alpha", "c.txt"), "same\n");
+            File.WriteAllText(Path.Combine(root, "mnew", "beta", "b.txt"), "1\n");
+
+            var events = new System.Collections.Concurrent.ConcurrentQueue<string>();
+            var modules = DirectoriesDiffService.DiscoverModules(
+                Path.Combine(root, "mold"), Path.Combine(root, "mnew"));
+            await DirectoriesDiffService.RunModulesAsync(
+                modules,
+                Path.Combine(root, "mold"), Path.Combine(root, "mnew"),
+                Path.Combine(root, "mout"),
+                DirectoriesDiffService.DefaultContext, Patterns, false,
+                _ => { }, (_, _, _, _) => { },
+                (t, mod, isOld, cur, total) => events.Enqueue(
+                    $"T{t}/thr{Environment.CurrentManagedThreadId} {mod} isOld={isOld} {cur}/{total}"),
+                (_, _) => { }, (_, _) => { },
+                CancellationToken.None);
+
+            var alpha = events.Where(e => e.Contains("alpha isOld")).ToList();
+            // Точная семантика падающего теста: Last по каждой стороне
+            var oldLast = alpha.LastOrDefault(e => e.Contains("alpha isOld=True"));
+            var newLast = alpha.LastOrDefault(e => e.Contains("alpha isOld=False"));
+            var okOld = oldLast != null && oldLast.Contains("2/2");
+            var okNew = newLast != null && newLast.Contains("2/2");
+            if (!okOld || !okNew)
+            {
+                report.Add($"iter {iter}: событий alpha {alpha.Count}, okOld={okOld}, okNew={okNew}");
+                report.AddRange(alpha);
+                var logPath = Path.Combine(root, "mout", "alpha", "changes.diff.log");
+                if (File.Exists(logPath))
+                    report.AddRange(File.ReadAllLines(logPath)
+                        .Where(l => l.Contains("найдено файлов") || l.Contains("Классификация")));
+                report.Add("--- все события ---");
+                report.AddRange(events);
+            }
+        }
+        Assert.True(report.Count == 0,
+            "Гонка публикации прогресса: " + Environment.NewLine + string.Join(Environment.NewLine, report));
+    }
+
+    [Fact]
+    public void Run_NestedDirectories_AllLevelsCompared()
+    {
+        // Параллельный обход дерева: файлы на глубине 1-3, включая разбор
+        // регистро-различающихся подкаталогов; все уровни должны попасть в дифф
+        Write(Path.Combine("old", "a.txt"), "root\n");
+        Write(Path.Combine("new", "a.txt"), "root2\n"); // изменён в корне
+        Write(Path.Combine("old", "sub", "deep", "x.txt"), "v1\n");
+        Write(Path.Combine("new", "sub", "deep", "x.txt"), "v1\n"); // same (по хешу)
+        Write(Path.Combine("old", "Sub", "m.txt"), "1\n");
+        Write(Path.Combine("new", "sub", "m.txt"), "2\n");          // смена регистра папки
+
+        var stats = DirectoriesDiffService.Run(
+            Path.Combine(_dir, "old"), Path.Combine(_dir, "new"),
+            Path.Combine(_dir, "changes.diff"), DirectoriesDiffService.DefaultContext,
+            Array.Empty<string>());
+
+        Assert.Equal(2, stats.Modified);  // a.txt и Sub/m.txt (→ sub/m.txt)
+        Assert.Equal(0, stats.Added);
+        Assert.Equal(0, stats.Deleted);
+        Assert.Equal(3, stats.TotalFiles); // deep/x.txt - Same, в дифф не попадает
+        var diff = File.ReadAllText(Path.Combine(_dir, "changes.diff"));
+        Assert.DoesNotContain("sub/deep/x.txt", diff, StringComparison.Ordinal);
+        Assert.Contains("a.txt", diff, StringComparison.Ordinal);
+        Assert.Contains("sub/m.txt", diff, StringComparison.Ordinal);
+    }
 }

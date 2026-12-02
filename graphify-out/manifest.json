@@ -138,9 +138,9 @@
     "semantic_hash": ""
   },
   "Services/DirectoriesDiffService.cs": {
-    "mtime": 1796200962.104977,
-    "seen": 1796201324.161969,
-    "ast_hash": "68124efd02062263e6faece55f1e6074",
+    "mtime": 1796202334.6873984,
+    "seen": 1796202549.1859577,
+    "ast_hash": "ffbd2ceaed702c67d6af39b6c51951f3",
     "semantic_hash": ""
   },
   "Services/ExecutableFinder.cs": {
@@ -378,9 +378,9 @@
     "semantic_hash": ""
   },
   "version.txt": {
-    "mtime": 1796201027.4917047,
-    "seen": 1796201324.162216,
-    "ast_hash": "05eba4c67be733f8e9f4cc0553bb576f",
+    "mtime": 1796202416.766937,
+    "seen": 1796202549.1864996,
+    "ast_hash": "148611d6af0f40dc47ca35244a8aad3e",
     "semantic_hash": ""
   },
   "sfb-logo.png": {
@@ -732,9 +732,9 @@
     "semantic_hash": ""
   },
   "tests/IDABatchToolWinUI.Tests/DirectoriesDiffServiceTests.cs": {
-    "mtime": 1796201007.229206,
-    "seen": 1796201324.1621284,
-    "ast_hash": "db5629f8a978fa2ece9fc38d3195f23b",
+    "mtime": 1796202345.5342312,
+    "seen": 1796202549.1862626,
+    "ast_hash": "f110ca5079db440db2a04313de742cd7",
     "semantic_hash": ""
   }
 }
