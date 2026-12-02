@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Text;
 
 namespace IDABatchToolWinUI.Services;
@@ -29,9 +30,12 @@ public sealed record DirsDiffStats(
 /// (исполнение 1): рекурсивный обход с glob-исключениями, sniff бинарности
 /// по нулевому байту, нормализация EOL и единый unified diff в стиле
 /// «git diff --no-index --no-prefix» в один файл + журнал &lt;файл&gt;.log.
-/// Внутренний алгоритм - Myers O(ND): расстояние редактирования выше
-/// MaxEditDistance (почти полностью переписанный огромный файл) отдаётся
-/// одним блоком замены - вывод остаётся корректным unified diff.
+/// Предварительная проверка - контрольные суммы SHA-256: файлы с равными
+/// хешами отсекаются без декодирования, пофайловый дифф получает только
+/// реальные различия. Внутренний алгоритм - Myers O(ND): расстояние
+/// редактирования выше MaxEditDistance (почти полностью переписанный
+/// огромный файл) отдаётся одним блоком замены - вывод остаётся корректным
+/// unified diff.
 /// </summary>
 public static class DirectoriesDiffService
 {
@@ -66,6 +70,8 @@ public static class DirectoriesDiffService
     /// строки (они же пишутся в &lt;outPath&gt;.log), прогресс - (cur, total, rel).
     /// При skipBinary файлы, распознанные как двоичные, не попадают в дифф
     /// (учитываются только в статистике и журнале) - остаются текстовые файлы.
+    /// hashWorkers - степень параллелизма хеширования (0 = авто по числу ядер);
+    /// модульный режим передаёт 1, чтобы не переуплотнять воркеров модулей.
     /// </summary>
     public static DirsDiffStats Run(
         string oldDir, string newDir, string outPath, int context,
@@ -73,7 +79,8 @@ public static class DirectoriesDiffService
         Action<string>? log = null,
         Action<int, int, string>? progress = null,
         CancellationToken ct = default,
-        bool skipBinary = false)
+        bool skipBinary = false,
+        int hashWorkers = 0)
     {
         var started = System.Diagnostics.Stopwatch.StartNew();
         var logLines = new List<string>();
@@ -92,20 +99,24 @@ public static class DirectoriesDiffService
         L("INFO", "Исключения: " + (patterns.Count > 0 ? string.Join(", ", patterns) : "(нет)"));
         L("INFO", IsFullContext(context) ? "Полный дифф (все строки файлов)" : $"Строк контекста: {context}");
 
-        // Предварительная проверка: если папки совпадают побайтово, пофайловое
-        // сравнение не запускается - все файлы сразу помечаются без изменений
-        L("INFO", "Проверка контрольных сумм OLD/NEW...");
-        var identical = FoldersIdentical(oldDir, newDir, patterns, L, ct);
-        if (identical)
-            L("INFO", "Контрольные суммы совпали - содержимое идентично, пофайловое сравнение пропущено");
+        // Обход папок - один раз на сторону; отсутствующая сторона даёт пустой
+        // набор (модуль «новый»/«удалён целиком») без предупреждений о доступе
+        var (oldFiles, _) = CollectSide(oldDir, "OLD", patterns, L, ct);
+        var (newFiles, _) = CollectSide(newDir, "NEW", patterns, L, ct);
 
-        L("INFO", $"Обход папки OLD: {oldDir}");
-        var (oldFiles, oldExcluded) = Collect(oldDir, patterns, L, ct);
-        L("INFO", $"OLD: найдено файлов {oldFiles.Count}, пропущено по исключениям {oldExcluded}");
+        var rels = oldFiles.Keys.Union(newFiles.Keys).OrderBy(k => k, StringComparer.Ordinal).ToList();
+        int total = rels.Count;
+        if (total == 0) L("WARNING", "В папках не найдено ни одного файла для сравнения!");
+        L("INFO", IsFullContext(context)
+            ? $"Сравнение {total} файлов (все строки файлов)"
+            : $"Сравнение {total} файлов (контекст: {context} строк)");
 
-        L("INFO", $"Обход папки NEW: {newDir}");
-        var (newFiles, newExcluded) = Collect(newDir, patterns, L, ct);
-        L("INFO", $"NEW: найдено файлов {newFiles.Count}, пропущено по исключениям {newExcluded}");
+        // Предварительная проверка: контрольные суммы (SHA-256) отсекают все
+        // неизменённые файлы без декодирования содержимого - пофайловое
+        // сравнение получает только реальные различия
+        L("INFO", "Проверка контрольных сумм OLD/NEW (SHA-256)...");
+        int workers = hashWorkers > 0 ? hashWorkers : Math.Clamp(Environment.ProcessorCount, 1, 8);
+        var kinds = Classify(rels, oldFiles, newFiles, progress, workers, ct);
 
         var modified = new List<string>();
         var added = new List<string>();
@@ -114,33 +125,38 @@ public static class DirectoriesDiffService
         var errors = new List<string>();
         int unchanged = 0;
 
-        var rels = oldFiles.Keys.Union(newFiles.Keys).OrderBy(k => k, StringComparer.Ordinal).ToList();
-        int total = rels.Count;
-        if (total == 0) L("WARNING", "В папках не найдено ни одного файла для сравнения!");
-        L("INFO", identical
-            ? $"Построчное сравнение {total} файлов не требуется (все без изменений)"
-            : IsFullContext(context)
-                ? $"Сравнение {total} файлов (все строки файлов)"
-                : $"Сравнение {total} файлов (контекст: {context} строк)");
-
         var chunks = new List<string>();
-        if (identical)
+        int changed = kinds.Count(k => k != EntryKind.Same);
+        if (changed == 0)
         {
             unchanged = total;
+            L("INFO", $"Классификация: {total} файлов без изменений, время {started.Elapsed.TotalSeconds:F1} с");
+            L("INFO", "Контрольные суммы совпали - содержимое идентично, пофайловое сравнение пропущено");
         }
         else
         {
+            L("INFO", $"Классификация: без изменений {total - changed}, для сравнения {changed}, " +
+                      $"время {started.Elapsed.TotalSeconds:F1} с");
+            // Изменённые файлы продолжают шкалу прогресса после классифицированных
+            int baseProgress = total - changed;
+            int processed = 0;
             for (int idx = 0; idx < total; idx++)
             {
                 ct.ThrowIfCancellationRequested();
+                if (kinds[idx] == EntryKind.Same) { unchanged++; continue; }
                 var rel = rels[idx];
                 var prefix = $"[{idx + 1}/{total}]";
                 try
                 {
                     var (kind, chunk) = ComparePair(rel,
-                        oldFiles.GetValueOrDefault(rel), newFiles.GetValueOrDefault(rel), context);
-                    if (kind == "same") { unchanged++; continue; }
-                    switch (kind)
+                        oldFiles.GetValueOrDefault(rel), newFiles.GetValueOrDefault(rel),
+                        kinds[idx], context);
+                    if (kind == "same")
+                    {
+                        // Хеши разные, но текст после нормализации EOL одинаковый
+                        unchanged++;
+                    }
+                    else switch (kind)
                     {
                         case "modified": modified.Add(rel); break;
                         case "added": added.Add(rel); break;
@@ -151,14 +167,16 @@ public static class DirectoriesDiffService
                     // в дифф они не пишутся (информация остаётся в статистике и журнале)
                     var omitted = kind == "binary" && skipBinary;
                     if (chunk != null && !omitted) chunks.Add(chunk);
-                    L("INFO", $"{prefix} {rel} - {KindLabel(kind)}{(omitted ? " (пропущен: только исходные коды)" : "")}");
+                    if (kind != "same")
+                        L("INFO", $"{prefix} {rel} - {KindLabel(kind)}" +
+                                  $"{(omitted ? " (пропущен: только исходные коды)" : "")}");
                 }
                 catch (Exception exc)
                 {
                     L("ERROR", $"{prefix} {rel} - ОШИБКА ОБРАБОТКИ: {exc.Message}");
                     errors.Add($"{rel}: {exc.Message}");
                 }
-                progress?.Invoke(idx + 1, total, rel);
+                progress?.Invoke(baseProgress + ++processed, total, rel);
             }
         }
 
@@ -208,6 +226,26 @@ public static class DirectoriesDiffService
 
     // ───────────────────── обход директорий ─────────────────────
 
+    /// <summary>
+    /// Обход одной стороны сравнения. Корень отсутствует - пустой набор и
+    /// INFO в журнал (модуль «новый»/«удалён целиком»), вместо предупреждений
+    /// о недоступных путях. Ключи - относительные пути в нижнем регистре.
+    /// </summary>
+    private static (Dictionary<string, string> files, int excluded) CollectSide(
+        string root, string label, IReadOnlyList<string> patterns,
+        Action<string, string> log, CancellationToken ct)
+    {
+        if (!Directory.Exists(root))
+        {
+            log("INFO", $"{label} отсутствует: {root}");
+            return (new Dictionary<string, string>(StringComparer.Ordinal), 0);
+        }
+        log("INFO", $"Обход папки {label}: {root}");
+        var (files, excluded) = Collect(root, patterns, log, ct);
+        log("INFO", $"{label}: найдено файлов {files.Count}, пропущено по исключениям {excluded}");
+        return (files, excluded);
+    }
+
     private static (Dictionary<string, string> files, int excluded) Collect(
         string root, IReadOnlyList<string> patterns, Action<string, string> log, CancellationToken ct)
     {
@@ -244,7 +282,9 @@ public static class DirectoriesDiffService
                 var name = Path.GetFileName(f);
                 var rel = relPrefix.Length == 0 ? name : relPrefix + "/" + name;
                 if (IsExcluded(rel, patterns)) { excluded++; continue; }
-                files[rel] = f;
+                // Ключ в нижнем регистре: пара OLD/NEW сопоставляется без учёта
+                // регистра (на Windows FS два имени одного файла невозможны)
+                files[rel.ToLowerInvariant()] = f;
             }
         }
 
@@ -252,60 +292,115 @@ public static class DirectoriesDiffService
         return (files, excluded);
     }
 
+    /// <summary>Итог классификации rel-пути по размерам и SHA-256, до чтения
+    /// содержимого: Same - содержимое совпало (в т.ч. пара бинарников);
+    /// Candidate - требуется содержательное сравнение в фазе диффа (размеры
+    /// или байты различаются, для бинарности решение по sniff при загрузке);
+    /// BinaryDiffer - заведомо различающиеся бинарники или бинарник против
+    /// текста; Added/Deleted - файл только с одной стороны.</summary>
+    private enum EntryKind : byte { Same, Candidate, BinaryDiffer, Added, Deleted }
+
     /// <summary>
-    /// Предварительная проверка «папки идентичны»: сопоставляются наборы
-    /// относительных путей (с учётом исключений), затем размеры и содержимое
-    /// файлов. Совпадение гарантирует пустой результат диффа - пофайловое
-    /// сравнение можно пропустить; расхождение - обычный путь. Папка, отсутствующая
-    /// с обеих сторон, считается совпадением (сравнивать нечего); только с одной -
-    /// расхождением (без лишних предупреждений от Collect о недоступных путях).
+    /// Классификация всех rel-путей по размерам и SHA-256 (потоковое
+    /// хеширование, буфер на поток). Файлы с равными хешами получают Same без
+    /// декодирования - это заменяет прежнюю побайтовую проверку «папки
+    /// идентичны целиком», которая выбрасывала работу при первом расхождении.
+    /// Прогресс монотонный: классификация занимает шкалу 0..(total-changed),
+    /// фаза диффа продолжает её до total. Ошибки доступа не прерывают прогон:
+    /// файл уходит в Candidate, и фаза диффа повторит попытку уже с попаданием
+    /// в статистику ошибок.
     /// </summary>
-    private static bool FoldersIdentical(
-        string oldDir, string newDir, IReadOnlyList<string> patterns,
-        Action<string, string> log, CancellationToken ct)
+    private static EntryKind[] Classify(
+        List<string> rels,
+        Dictionary<string, string> oldFiles,
+        Dictionary<string, string> newFiles,
+        Action<int, int, string>? progress,
+        int workers,
+        CancellationToken ct)
     {
-        bool hasOld = Directory.Exists(oldDir), hasNew = Directory.Exists(newDir);
-        if (hasOld != hasNew) return false;
-        if (!hasOld) return true;
-
-        var (oldFiles, _) = Collect(oldDir, patterns, log, ct);
-        var (newFiles, _) = Collect(newDir, patterns, log, ct);
-        if (oldFiles.Count != newFiles.Count ||
-            !oldFiles.Keys.ToHashSet(StringComparer.Ordinal).SetEquals(newFiles.Keys))
-            return false;
-
-        var rels = oldFiles.Keys.OrderBy(k => k, StringComparer.Ordinal).ToList();
-        foreach (var rel in rels)
+        int total = rels.Count;
+        var kinds = new EntryKind[total];
+        int done = 0;
+        int changed = 0;
+        var options = new ParallelOptions
         {
-            ct.ThrowIfCancellationRequested();
-            if (new FileInfo(oldFiles[rel]).Length != new FileInfo(newFiles[rel]).Length)
-                return false;
-        }
-        foreach (var rel in rels)
+            CancellationToken = ct,
+            MaxDegreeOfParallelism = workers,
+        };
+        Parallel.For(0, total, options, i =>
         {
-            ct.ThrowIfCancellationRequested();
-            if (!FileEquals(oldFiles[rel], newFiles[rel])) return false;
-        }
-        return true;
+            var rel = rels[i];
+            try
+            {
+                var oldPath = oldFiles.GetValueOrDefault(rel);
+                var newPath = newFiles.GetValueOrDefault(rel);
+                if (oldPath == null) kinds[i] = EntryKind.Added;
+                else if (newPath == null) kinds[i] = EntryKind.Deleted;
+                else if (new FileInfo(oldPath).Length != new FileInfo(newPath).Length)
+                    kinds[i] = EntryKind.Candidate; // решение - по содержимому в фазе диффа
+                else
+                {
+                    var (binA, hashA) = HashFile(oldPath);
+                    var (binB, hashB) = HashFile(newPath);
+                    if (hashA.AsSpan().SequenceEqual(hashB))
+                        kinds[i] = EntryKind.Same; // байты равны - в т.ч. пара бинарников (не «differ»)
+                    else if (binA || binB)
+                        kinds[i] = EntryKind.BinaryDiffer; // оба бинарника или бинарник против текста
+                    else
+                        kinds[i] = EntryKind.Candidate; // оба текста, байты различаются
+                }
+            }
+            catch
+            {
+                // Файл мог исчезнуть или оказаться заблокированным: решение за
+                // фазой диффа - там ошибка попадёт в статистику как раньше
+                kinds[i] = EntryKind.Candidate;
+            }
+            // Счётчик различий увеличивается до done: часть шкалы, приходящаяся
+            // на изменённые файлы, резервируется фазе диффа - cur не превышает
+            // (total-changed) и никогда не откатывается назад
+            if (kinds[i] != EntryKind.Same) Interlocked.Increment(ref changed);
+            int doneNow = Interlocked.Increment(ref done);
+            progress?.Invoke(doneNow - changed, total, rel);
+        });
+        return kinds;
     }
 
-    /// <summary>Побайтовое равенство двух файлов (потоковое, без загрузки в память целиком).</summary>
-    private static bool FileEquals(string pathA, string pathB)
+    [ThreadStatic] private static byte[]? HashBuffer;
+
+    /// <summary>SHA-256 файла одним чтением (потоково, буфер на поток);
+    /// бинарность - по нулевому байту в первых 8 КБ.</summary>
+    private static (bool isBinary, byte[] hash) HashFile(string path)
     {
-        const int BufSize = 1 << 16;
-        using var fa = File.OpenRead(pathA);
-        using var fb = File.OpenRead(pathB);
-        if (fa.Length != fb.Length) return false;
-        var bufA = new byte[BufSize];
-        var bufB = new byte[BufSize];
-        int readA;
-        while ((readA = ReadFull(fa, bufA)) > 0)
+        var buffer = HashBuffer ??= new byte[1 << 16];
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        using var stream = File.OpenRead(path);
+        bool binary = false;
+        int read;
+        while ((read = ReadFull(stream, buffer)) > 0)
         {
-            int readB = ReadFull(fb, bufB);
-            if (readA != readB || !bufA.AsSpan(0, readA).SequenceEqual(bufB.AsSpan(0, readB)))
-                return false;
+            if (!binary)
+            {
+                var sniff = Math.Min(read, BinarySniffBytes);
+                for (int i = 0; i < sniff; i++)
+                    if (buffer[i] == 0) { binary = true; break; }
+            }
+            hash.AppendData(buffer, 0, read);
         }
-        return true;
+        return (binary, hash.GetHashAndReset());
+    }
+
+    /// <summary>Бинарность по нулевому байту в первых 8 КБ - читает только
+    /// начало файла, не весь файл (критично для крупных бинарников).</summary>
+    private static bool IsBinaryFile(string path)
+    {
+        var buffer = HashBuffer ??= new byte[1 << 16];
+        using var stream = File.OpenRead(path);
+        int read = ReadFull(stream, buffer);
+        var sniff = Math.Min(read, BinarySniffBytes);
+        for (int i = 0; i < sniff; i++)
+            if (buffer[i] == 0) return true;
+        return false;
     }
 
     /// <summary>Читает в буфер до его заполнения или конца потока (частичные Read склеиваются).</summary>
@@ -341,15 +436,28 @@ public static class DirectoriesDiffService
 
     // ───────────────────── сравнение пары файлов ─────────────────────
 
+    /// <summary>
+    /// Содержательная обработка одного rel-пути по итогу классификации (Same
+    /// сюда не попадает). BinaryDiffer - строка «Binary files differ» без
+    /// чтения содержимого; Added/Deleted - sniff начала файла: бинарник
+    /// отдаёт differ-строку (раньше удалённый бинарник диффовался как текст);
+    /// Candidate - загрузка пары, SequenceEqual отсеивает различия только
+    /// в EOL, дальше Myers/UnifiedDiff.
+    /// </summary>
     private static (string kind, string? chunk) ComparePair(
-        string rel, string? oldPath, string? newPath, int context)
+        string rel, string? oldPath, string? newPath, EntryKind classified, int context)
     {
         var oldLabel = "old/" + rel;
         var newLabel = "new/" + rel;
         var head = $"diff --git {oldLabel} {newLabel}";
+        var differ = $"{head}\nBinary files {oldLabel} and {newLabel} differ";
+
+        if (classified == EntryKind.BinaryDiffer)
+            return ("binary", differ);
 
         if (newPath == null)
         {
+            if (IsBinaryFile(oldPath!)) return ("binary", differ);
             var (_, lines) = LoadFile(oldPath!);
             var body = UnifiedDiff(lines, Array.Empty<string>(), oldLabel, "/dev/null", context);
             return ("deleted", string.Join("\n",
@@ -358,18 +466,19 @@ public static class DirectoriesDiffService
 
         if (oldPath == null)
         {
-            var (isBin, lines) = LoadFile(newPath);
-            if (isBin)
-                return ("binary", $"{head}\nBinary files {oldLabel} and {newLabel} differ");
+            if (IsBinaryFile(newPath)) return ("binary", differ);
+            var (_, lines) = LoadFile(newPath);
             var body = UnifiedDiff(Array.Empty<string>(), lines, "/dev/null", newLabel, context);
             return ("added", string.Join("\n",
                 new[] { head, "new file mode 100644" }.Concat(body)));
         }
 
-        var (binA, linesA) = LoadFile(oldPath);
-        var (binB, linesB) = LoadFile(newPath);
-        if (binA || binB)
-            return ("binary", $"{head}\nBinary files {oldLabel} and {newLabel} differ");
+        // Кандидат: если хотя бы один из пары бинарный - differ без декодирования
+        if (IsBinaryFile(oldPath) || IsBinaryFile(newPath))
+            return ("binary", differ);
+
+        var (_, linesA) = LoadFile(oldPath);
+        var (_, linesB) = LoadFile(newPath);
         if (linesA.SequenceEqual(linesB))
             return ("same", null);
         var body2 = UnifiedDiff(linesA, linesB, oldLabel, newLabel, context);
@@ -603,25 +712,38 @@ public static class DirectoriesDiffService
     }
 
     /// <summary>
-    /// Модули = подпапки первого уровня OLD/NEW, пары по имени. Модуль, существующий
-    /// только с одной стороны, - полноценный участник («удалён целиком»/«новый»).
-    /// Размер для балансировки - суммарный объём файлов (макс. из двух сторон).
+    /// Модули = подпапки первого уровня OLD/NEW, пары по имени БЕЗ УЧЁТА
+    /// РЕГИСТРА: при замене ревизий имя модуля может изменить регистр, и пара
+    /// не должна распадаться на «удалён + новый». Каноническое имя модуля -
+    /// в нижнем регистре (выходные папки, манифест и индекс стабильны между
+    /// прогонами); пути хранятся фактические, для доступа к ФС. Модуль,
+    /// существующий только с одной стороны, - полноценный участник («удалён
+    /// целиком»/«новый»). Размер для балансировки - суммарный объём файлов
+    /// (макс. из двух сторон).
     /// </summary>
     public static List<ModuleInfo> DiscoverModules(string oldDir, string newDir)
     {
-        var names = SafeSubDirNames(oldDir)
-            .Union(SafeSubDirNames(newDir), StringComparer.Ordinal)
-            .OrderBy(n => n, StringComparer.Ordinal);
+        // На одной стороне регистр в имени уникален (Windows FS): канонической
+        // паре соответствует не более одного имени с каждой стороны
+        var pairs = new SortedDictionary<string, (string? OldName, string? NewName)>(StringComparer.Ordinal);
+        foreach (var n in SafeSubDirNames(oldDir))
+        {
+            var key = n.ToLowerInvariant();
+            pairs[key] = (n, pairs.TryGetValue(key, out var p) ? p.NewName : null);
+        }
+        foreach (var n in SafeSubDirNames(newDir))
+        {
+            var key = n.ToLowerInvariant();
+            pairs[key] = (pairs.TryGetValue(key, out var p) ? p.OldName : null, n);
+        }
 
         var list = new List<ModuleInfo>();
-        foreach (var name in names)
+        foreach (var (key, (oldName, newName)) in pairs)
         {
-            var oldPath = Path.Combine(oldDir, name);
-            var newPath = Path.Combine(newDir, name);
-            var hasOld = Directory.Exists(oldPath);
-            var hasNew = Directory.Exists(newPath);
-            var size = Math.Max(hasOld ? SafeDirSize(oldPath) : 0, hasNew ? SafeDirSize(newPath) : 0);
-            list.Add(new ModuleInfo(name, hasOld ? oldPath : null, hasNew ? newPath : null, size));
+            var oldPath = oldName == null ? null : Path.Combine(oldDir, oldName);
+            var newPath = newName == null ? null : Path.Combine(newDir, newName);
+            var size = Math.Max(oldPath == null ? 0 : SafeDirSize(oldPath), newPath == null ? 0 : SafeDirSize(newPath));
+            list.Add(new ModuleInfo(key, oldPath, newPath, size));
         }
         return list;
     }
@@ -767,7 +889,9 @@ public static class DirectoriesDiffService
                                 log($"[T{t + 1}][{mod.Name}] {line}");
                         },
                         (cur, tot, _) => progress(t, mod.Name, cur, tot),
-                        ct, skipBinary);
+                        // Хеширование последовательно: модули уже распределены по
+                        // воркерам, вложенный параллелизм переуплотнит потоки
+                        ct, skipBinary, hashWorkers: 1);
 
                     // Текстовые изменения определяют «есть ли что показать»:
                     // модуль, изменившийся только пропущенными двоичными, - без изменений
