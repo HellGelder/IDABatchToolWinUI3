@@ -266,4 +266,15 @@ public sealed class DirectoriesDiffServiceTests : IDisposable
             Directory.GetDirectories(outDir).Select(Path.GetFileName).Order().ToArray());
         Assert.False(Directory.Exists(Path.Combine(outDir, "delta")));
     }
+
+    [Theory]
+    [InlineData(8, 4, 2)]   // 4 воркера на 8-поточной машине - 2 потока на модуль
+    [InlineData(8, 2, 4)]
+    [InlineData(8, 1, 8)]   // один воркер забирает все ядра
+    [InlineData(16, 4, 4)]
+    [InlineData(4, 4, 1)]   // ядер меньше, чем потоков на модуль, - минимум 1
+    [InlineData(3, 2, 1)]   // деление с остатком - вниз, не вверх
+    public void ModuleHashWorkers_DividesCoresBetweenModuleWorkers(
+        int cores, int moduleWorkers, int expected) =>
+        Assert.Equal(expected, DirectoriesDiffService.ModuleHashWorkers(cores, moduleWorkers));
 }

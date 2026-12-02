@@ -71,7 +71,7 @@ public static class DirectoriesDiffService
     /// При skipBinary файлы, распознанные как двоичные, не попадают в дифф
     /// (учитываются только в статистике и журнале) - остаются текстовые файлы.
     /// hashWorkers - степень параллелизма хеширования (0 = авто по числу ядер);
-    /// модульный режим передаёт 1, чтобы не переуплотнять воркеров модулей.
+    /// модульный режим делит ядра между воркерами модулей (см. ModuleHashWorkers).
     /// </summary>
     public static DirsDiffStats Run(
         string oldDir, string newDir, string outPath, int context,
@@ -809,12 +809,21 @@ public static class DirectoriesDiffService
         return pools;
     }
 
+    /// <summary>Потоки хеширования одного модуля: логические ядра делятся на
+    /// воркеров модулей, потолок 8. Назначение - занять ядра, когда модулей
+    /// мало (qt/boost), без переуплотнения при многих модулях: 4 воркера на
+    /// 8-поточной машине дают 2 потока хеширования на модуль, 1 воркер - до 8.</summary>
+    internal static int ModuleHashWorkers(int logicalCores, int moduleWorkers) =>
+        Math.Clamp(logicalCores / Math.Max(1, moduleWorkers), 1, 8);
+
     /// <summary>
     /// Модульное сравнение: min(4, модулей) воркеров, у каждого свой пул (см. BuildPools).
     /// Воркер обрабатывает только свой пул; когда пул опустел, под замком атомарно
     /// забирает следующий непроизведённый модуль из любого пула - освободившиеся
     /// потоки делят остаток, модуль не обрабатывается дважды. Модуль, изменившийся
     /// только двоичными файлами при skipBinary, считается «без изменений».
+    /// Хеширование внутри модуля - ModuleHashWorkers потоков: логические ядра
+    /// делятся на воркеров (4 воркера на 8-поточной машине = 2 потока на модуль).
     /// </summary>
     /// <param name="log">Готовая строка для журнала страницы (префиксы [T№][модуль] ставятся здесь).</param>
     /// <param name="progress">(поток, модуль, cur, total) - прогресс по файлам для карточки потока.</param>
@@ -833,6 +842,7 @@ public static class DirectoriesDiffService
             return new ModuleRunResult(Array.Empty<ModuleOutcome>(), 0, 0);
 
         int workers = Math.Min(4, modules.Count);
+        int hashThreads = ModuleHashWorkers(Environment.ProcessorCount, workers);
         int total = modules.Count;
         var started = System.Diagnostics.Stopwatch.StartNew();
 
@@ -841,7 +851,7 @@ public static class DirectoriesDiffService
             log($"Файлов в корне OLD/NEW (вне подпапок-модулей): {rootFiles} - не сравниваются");
 
         var pools = BuildPools(modules, workers);
-        log($"Потоков: {workers}; распределение: " +
+        log($"Потоков: {workers}; хеширование: {hashThreads} потоков на модуль; распределение: " +
             string.Join(", ", pools.Select((p, i) => $"T{i + 1} - {p.Count} мод. / {SizeText(p.Sum(m => m.SizeBytes))}")));
 
         var queues = pools.Select(p => new ConcurrentQueue<ModuleInfo>(p)).ToArray();
@@ -889,9 +899,10 @@ public static class DirectoriesDiffService
                                 log($"[T{t + 1}][{mod.Name}] {line}");
                         },
                         (cur, tot, _) => progress(t, mod.Name, cur, tot),
-                        // Хеширование последовательно: модули уже распределены по
-                        // воркерам, вложенный параллелизм переуплотнит потоки
-                        ct, skipBinary, hashWorkers: 1);
+                        // Хеширование делит ядра между воркерами модулей: при
+                        // многих модулях - по 1 потоку, при малом числе крупных
+                        // (qt/boost) - простаивающие ядра заняты внутри модуля
+                        ct, skipBinary, hashWorkers: hashThreads);
 
                     // Текстовые изменения определяют «есть ли что показать»:
                     // модуль, изменившийся только пропущенными двоичными, - без изменений
