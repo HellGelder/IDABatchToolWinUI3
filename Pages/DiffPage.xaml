@@ -185,7 +185,12 @@
 
                         <TreeView Grid.Row="2" x:Name="PairsTree" SelectionMode="None" Background="Transparent">
                             <TreeView.ItemTemplate>
-                                <DataTemplate x:DataType="models:PairTreeNodeViewModel">
+                                <!-- Дерево управляется через RootNodes: DataContext шаблона -
+                                     сам TreeViewNode, модель пары лежит в Content (как в
+                                     примере «Pictures and Music» из документации TreeView).
+                                     Классический Binding вместо x:Bind: жёсткий каст элемента
+                                     в сгенерированном коде ронял процесс при несовпадении типа -->
+                                <DataTemplate>
                                     <Grid ColumnSpacing="6">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="Auto" />
@@ -193,15 +198,15 @@
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
                                         <CheckBox Grid.Column="0" MinWidth="0" MinHeight="0" Padding="0"
-                                                  Visibility="{x:Bind LeafVisibility}"
-                                                  IsChecked="{x:Bind IsSelected, Mode=TwoWay}"
+                                                  Visibility="{Binding Content.LeafVisibility}"
+                                                  IsChecked="{Binding Content.IsSelected, Mode=TwoWay}"
                                                   Click="RowCheckBox_Click" VerticalAlignment="Center" />
-                                        <TextBlock Grid.Column="1" Text="{x:Bind Name}" FontSize="12"
-                                                   FontWeight="{x:Bind NodeWeight}" VerticalAlignment="Center"
+                                        <TextBlock Grid.Column="1" Text="{Binding Content.Name}" FontSize="12"
+                                                   FontWeight="{Binding Content.NodeWeight}" VerticalAlignment="Center"
                                                    TextTrimming="CharacterEllipsis"
-                                                   ToolTipService.ToolTip="{x:Bind ToolTip}" />
-                                        <TextBlock Grid.Column="2" Text="{x:Bind SizeText}" FontSize="11"
-                                                   Visibility="{x:Bind LeafVisibility}" VerticalAlignment="Center"
+                                                   ToolTipService.ToolTip="{Binding Content.ToolTip}" />
+                                        <TextBlock Grid.Column="2" Text="{Binding Content.SizeText}" FontSize="11"
+                                                   Visibility="{Binding Content.LeafVisibility}" VerticalAlignment="Center"
                                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                     </Grid>
                                 </DataTemplate>

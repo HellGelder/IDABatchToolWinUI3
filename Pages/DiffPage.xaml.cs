@@ -225,14 +225,22 @@ public sealed partial class DiffPage : Page
         {
             MapStatusLabel.Text = "Укажите обе директории для анализа.";
             StartDiffButton.IsEnabled = false;
-            PairsTree.ItemsSource = null;
+            PairsTree.RootNodes.Clear();
             _pairRows = new List<PairRowViewModel>();
             ClearTaskRows();
             return;
         }
 
         _pairRows = scan.Rows;
-        PairsTree.ItemsSource = BuildTree(scan.Rows);
+        // Управление деревом через RootNodes (не ItemsSource): при ItemsSource TreeView
+        // заворачивает каждый элемент в новый TreeViewNode, и шаблон получает узел,
+        // а не модель пары (краш x:Bind до 1.0.4.1, пустые строки с Binding).
+        // BuildTree первым делом снимает развёрнутость текущего дерева - поэтому
+        // очистка/добавление строго после вызова.
+        var rootNodes = BuildTree(scan.Rows);
+        PairsTree.RootNodes.Clear();
+        foreach (var node in rootNodes)
+            PairsTree.RootNodes.Add(node);
         SyncTaskRows(scan.Rows);
 
         if (scan.Rows.Count > 0)

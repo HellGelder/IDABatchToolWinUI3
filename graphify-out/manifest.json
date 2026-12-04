@@ -66,15 +66,15 @@
     "semantic_hash": ""
   },
   "Pages/DiffPage.xaml": {
-    "mtime": 1796200847.5715141,
-    "seen": 1796201324.1619153,
-    "ast_hash": "672ea02134373c6f5151b779979859a2",
+    "mtime": 1796388251.753409,
+    "seen": 1796388374.72079,
+    "ast_hash": "88f6b599f0ed5e384f8b93cdef8214b8",
     "semantic_hash": ""
   },
   "Pages/DiffPage.xaml.cs": {
-    "mtime": 1796200850.7911747,
-    "seen": 1796201324.1619182,
-    "ast_hash": "ba0d07c744860565eae882faaa6fe55c",
+    "mtime": 1796388241.976126,
+    "seen": 1796388374.7207935,
+    "ast_hash": "a93b9e643af3e71c298f50c267b3d272",
     "semantic_hash": ""
   },
   "Pages/SettingsPage.xaml": {
@@ -378,9 +378,9 @@
     "semantic_hash": ""
   },
   "version.txt": {
-    "mtime": 1796202416.766937,
-    "seen": 1796202549.1864996,
-    "ast_hash": "148611d6af0f40dc47ca35244a8aad3e",
+    "mtime": 1796388260.4398303,
+    "seen": 1796388374.721166,
+    "ast_hash": "9eb53345ec0afdfdcaa5ba97a224693f",
     "semantic_hash": ""
   },
   "sfb-logo.png": {
