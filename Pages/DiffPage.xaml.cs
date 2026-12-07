@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using IDABatchToolWinUI.Models;
@@ -45,13 +46,15 @@ public sealed partial class DiffPage : Page
     // ── Дерево пар + встроенный мини-диспетчер задач сравнения ──
     // Слева (дерево) - только выбор: PairRowViewModel (галка/имя/размер).
     // Справа (диспетчер) - живая информация: DiffTaskRowViewModel, обновляется
-    // на месте (INPC); ItemsSource пересобирается только при смене состава
-    // или активности строк (иначе WinUI пересоздаёт контейнеры - рост памяти,
-    // тот же паттерн, что вылечен в TaskManagerWindow в 1.0.1.0).
+    // на месте (INPC). ItemsSource привязан один раз к _taskRowsView; состав
+    // и порядок («активные наверх») меняются точечными Remove/Insert -
+    // переустановка ItemsSource (новый список на каждый переход статуса)
+    // заставляла WinUI пересоздавать ВСЕ контейнеры таблицы: на сотнях пар
+    // за прогон - гигабайты и «Не отвечает» (репродукция владельца, 270 пар).
     private List<PairRowViewModel> _pairRows = new();
     private readonly List<DiffTaskRowViewModel> _taskRows = new();  // канонический порядок скана
+    private readonly ObservableCollection<DiffTaskRowViewModel> _taskRowsView = new();
     private readonly Dictionary<string, DiffTaskRowViewModel> _taskRowsByKey = new(StringComparer.Ordinal);
-    private string _lastTaskSignature = "";
     private readonly Dictionary<string, bool> _treeExpanded = new(StringComparer.Ordinal);
     private string _currentStage = "";
     private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _procTimer;
@@ -61,6 +64,10 @@ public sealed partial class DiffPage : Page
     {
         InitializeComponent();
         _store = store;
+
+        // Постоянная привязка ItemsSource: состав/порядок таблицы меняются
+        // точечными операциями по _taskRowsView (см. комментарий у полей).
+        TaskRowsList.ItemsSource = _taskRowsView;
 
         // Подсказка BinDiff: TeachingTip - не FrameworkElement, x:Bind к Target
         // ненадёжен - Target назначаем из кода. Клик подключён атрибутом Click
@@ -436,8 +443,7 @@ public sealed partial class DiffPage : Page
     {
         _taskRows.Clear();
         _taskRowsByKey.Clear();
-        _lastTaskSignature = "";
-        TaskRowsList.ItemsSource = null;
+        _taskRowsView.Clear();
         UpdateTaskSummary();
     }
 
@@ -476,8 +482,8 @@ public sealed partial class DiffPage : Page
     }
 
     /// <summary>Порядок показа: активные пары сверху, внутри групп - порядок скана.
-    /// ItemsSource переустанавливается только при смене состава или активности
-    /// (сигнатура «активность:ключ») - строки-модели переиспользуются.</summary>
+    /// Порядок применяется точечными Remove/Insert по _taskRowsView (контейнеры
+    /// пересоздаются только у перемещённых строк), пересборки ItemsSource нет.</summary>
     private void ReorderTasks()
     {
         var ordered = _taskRows
@@ -486,11 +492,7 @@ public sealed partial class DiffPage : Page
             .ThenBy(t => t.i)
             .Select(t => t.r)
             .ToList();
-
-        var signature = string.Join("|", ordered.Select(r => (r.IsActive ? 1 : 0) + ":" + r.Key));
-        if (signature == _lastTaskSignature) return;
-        _lastTaskSignature = signature;
-        TaskRowsList.ItemsSource = ordered;
+        ObservableListSync.Sync(_taskRowsView, ordered);
     }
 
     /// <summary>Сводка диспетчера: сколько пар в каждом состоянии (статусы зеркалятся

@@ -52,6 +52,7 @@
     <Compile Include="..\..\Diff\DiffJsonEnricher.cs" Link="Linked\DiffJsonEnricher.cs" />
     <Compile Include="..\..\Diff\IdenticalPairsService.cs" Link="Linked\IdenticalPairsService.cs" />
     <Compile Include="..\..\Services\DirectoriesDiffService.cs" Link="Linked\DirectoriesDiffService.cs" />
+    <Compile Include="..\..\Services\ObservableListSync.cs" Link="Linked\ObservableListSync.cs" />
   </ItemGroup>
 
 </Project>

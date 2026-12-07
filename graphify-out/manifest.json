@@ -66,15 +66,15 @@
     "semantic_hash": ""
   },
   "Pages/DiffPage.xaml": {
-    "mtime": 1796388251.753409,
-    "seen": 1796388374.72079,
-    "ast_hash": "88f6b599f0ed5e384f8b93cdef8214b8",
+    "mtime": 1796620849.4697845,
+    "seen": 1796621203.8683827,
+    "ast_hash": "f990fb0031a1141905724974e9cbded1",
     "semantic_hash": ""
   },
   "Pages/DiffPage.xaml.cs": {
-    "mtime": 1796388241.976126,
-    "seen": 1796388374.7207935,
-    "ast_hash": "a93b9e643af3e71c298f50c267b3d272",
+    "mtime": 1796620822.7618299,
+    "seen": 1796621203.8683856,
+    "ast_hash": "f212b1873fea5dd6013beca51989002f",
     "semantic_hash": ""
   },
   "Pages/SettingsPage.xaml": {
@@ -180,15 +180,15 @@
     "semantic_hash": ""
   },
   "TaskManagerWindow.xaml": {
-    "mtime": 1796042355.4744785,
-    "seen": 1796042789.3043373,
-    "ast_hash": "8b877fed17f0d9f402ba6089524413a2",
+    "mtime": 1796620854.0285847,
+    "seen": 1796621203.8684938,
+    "ast_hash": "9b1179cace8dfb04284c91e28aa03cef",
     "semantic_hash": ""
   },
   "TaskManagerWindow.xaml.cs": {
-    "mtime": 1796042345.1658022,
-    "seen": 1796042789.3043394,
-    "ast_hash": "d29677567fef14ee06b02818e1f50664",
+    "mtime": 1796620837.2782035,
+    "seen": 1796621203.8684964,
+    "ast_hash": "ce459f5f232c20f289250ed228d84418",
     "semantic_hash": ""
   },
   "Workers/AnalysisWorker.cs": {
@@ -378,9 +378,9 @@
     "semantic_hash": ""
   },
   "version.txt": {
-    "mtime": 1796388260.4398303,
-    "seen": 1796388374.721166,
-    "ast_hash": "9eb53345ec0afdfdcaa5ba97a224693f",
+    "mtime": 1796620994.6958637,
+    "seen": 1796621203.8687048,
+    "ast_hash": "096bdb0c9977fe17f94872f661d4e814",
     "semantic_hash": ""
   },
   "sfb-logo.png": {
@@ -600,9 +600,9 @@
     "semantic_hash": "f70bb18fe42336e909792c6609dd80e2"
   },
   "tests/IDABatchToolWinUI.Tests/IDABatchToolWinUI.Tests.csproj": {
-    "mtime": 1796198112.2271128,
-    "seen": 1796198648.4915671,
-    "ast_hash": "c13830a071715a2359c32a1b19196e33",
+    "mtime": 1796620952.8340633,
+    "seen": 1796621203.868606,
+    "ast_hash": "6b1fec265feed3db8ba98fe874c05126",
     "semantic_hash": ""
   },
   "tests/IDABatchToolWinUI.Tests/InputScannerTests.cs": {
@@ -726,15 +726,27 @@
     "semantic_hash": ""
   },
   "Models/DiffTaskViewModels.cs": {
-    "mtime": 1796047434.2411098,
-    "seen": 1796047953.9236498,
-    "ast_hash": "eeeda0b74996292ef9f273ba4f8bce79",
+    "mtime": 1796620857.9905388,
+    "seen": 1796621203.8683636,
+    "ast_hash": "d39dd722538cebe5ec946c0aff512f7e",
     "semantic_hash": ""
   },
   "tests/IDABatchToolWinUI.Tests/DirectoriesDiffServiceTests.cs": {
     "mtime": 1796202345.5342312,
     "seen": 1796202549.1862626,
     "ast_hash": "f110ca5079db440db2a04313de742cd7",
+    "semantic_hash": ""
+  },
+  "Services/ObservableListSync.cs": {
+    "mtime": 1796620803.0229778,
+    "seen": 1796621203.8684542,
+    "ast_hash": "48f2b99d7b7c7e774d3f95bfede8e4ea",
+    "semantic_hash": ""
+  },
+  "tests/IDABatchToolWinUI.Tests/ObservableListSyncTests.cs": {
+    "mtime": 1796620928.2733712,
+    "seen": 1796621203.8686147,
+    "ast_hash": "dffd8b1e95d8cf2366cd101cddb11e8a",
     "semantic_hash": ""
   }
 }

@@ -111,15 +111,17 @@ public sealed class TaskThreadCard
 /// рабочий поток приложения и снимок состояния процесса (CPU, память, потоки ОС).
 /// Данные состояния берутся из AnalysisMonitor (заполняется страницей анализа),
 /// системные показатели опрашиваются таймером раз в секунду.
-/// Пересборка ItemsSource - только при изменении состава/статусов строк; снимки
-/// процессов и пульсы обновляются в существующие строки без пересоздания
-/// контейнеров (профилактика роста памяти на больших очередях).
+/// ItemsSource привязан один раз к _rowsView; состав/порядок («анализируемые сверху»)
+/// синхронизируются точечными Remove/Insert - переустановка ItemsSource на каждый
+/// переход статуса пересоздавала ВСЕ контейнеры таблицы (гигабайты на больших
+/// очередях). Строки-VM переиспользуются по ключу, снимки процессов и пульсы
+/// обновляются в существующие строки.
 /// </summary>
 public sealed partial class TaskManagerWindow : Window
 {
     private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _timer;
+    private readonly System.Collections.ObjectModel.ObservableCollection<TaskRowViewModel> _rowsView = new();
     private readonly Dictionary<string, TaskRowViewModel> _rowsByKey = new();
-    private string _lastRowSignature = "";
     private string _lastCardsSignature = "";
     private bool _closed;
     private bool _refreshScheduled;
@@ -127,6 +129,9 @@ public sealed partial class TaskManagerWindow : Window
     public TaskManagerWindow()
     {
         InitializeComponent();
+
+        // Постоянная привязка ItemsSource (см. комментарий у полей)
+        RowsList.ItemsSource = _rowsView;
 
         AppWindow.Resize(new Windows.Graphics.SizeInt32(1080, 640));
         // Окно создаётся после смены темы - сразу получает актуальную и
@@ -223,15 +228,10 @@ public sealed partial class TaskManagerWindow : Window
             .Select(t => t.e)
             .ToList();
 
-        // Пересборка ItemsSource - только когда меняется состав строк или
-        // статусы (влияют на сортировку): иначе все контейнеры пересоздаются
-        // на каждый тик и окно разрастается в памяти.
-        var signature = RowSignature(ordered);
-        if (signature != _lastRowSignature)
-        {
-            _lastRowSignature = signature;
-            RebuildRows(ordered);
-        }
+        // Состав/порядок синхронизируются точечными Remove/Insert по _rowsView:
+        // контейнер пересоздаётся только у затронутой строки (переустановка
+        // ItemsSource на каждый переход статуса пересоздавала все контейнеры).
+        SyncRows(ordered);
 
         // Значения (PID/CPU/память/пульс) обновляются в существующие строки.
         foreach (var e in ordered)
@@ -255,23 +255,27 @@ public sealed partial class TaskManagerWindow : Window
             : "Сессия анализа завершена";
     }
 
-    /// <summary>Сигнатура состава строк: статус каждой строки по её ключу.
-    /// Статус влияет на сортировку и колонку «Статус»; остальное обновляется
-    /// в существующие строки без пересборки.</summary>
-    private static string RowSignature(IReadOnlyList<MonitorEntry> ordered)
-        => string.Join("|", ordered.Select(e => $"{(int)e.Status}:{e.Key}"));
-
-    private void RebuildRows(IReadOnlyList<MonitorEntry> ordered)
+    /// <summary>Синхронизация строк с записями монитора: VM создаётся один раз
+    /// на файл (по ключу) и переживает пересортицы; ушедшие записи убираются;
+    /// порядок применяется точечными Remove/Insert (ObservableListSync).</summary>
+    private void SyncRows(IReadOnlyList<MonitorEntry> ordered)
     {
-        _rowsByKey.Clear();
-        var rows = new List<TaskRowViewModel>(ordered.Count);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var target = new List<TaskRowViewModel>(ordered.Count);
         foreach (var e in ordered)
         {
-            var row = new TaskRowViewModel(e);
-            _rowsByKey[e.Key] = row;
-            rows.Add(row);
+            seen.Add(e.Key);
+            if (!_rowsByKey.TryGetValue(e.Key, out var row))
+            {
+                row = new TaskRowViewModel(e);
+                _rowsByKey[e.Key] = row;
+            }
+            target.Add(row);
         }
-        RowsList.ItemsSource = rows;
+        foreach (var key in _rowsByKey.Keys.Where(k => !seen.Contains(k)).ToList())
+            _rowsByKey.Remove(key);
+
+        ObservableListSync.Sync(_rowsView, target);
     }
 
     /// <summary>

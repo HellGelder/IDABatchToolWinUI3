@@ -99,7 +99,8 @@
                         <ItemsControl.ItemTemplate>
                             <!-- Строки обновляются на месте (INPC): все поля - OneWay,
                                  иначе x:Bind (OneTime по умолчанию) не перечитает пульс
-                                 и снимки процессов без пересборки ItemsSource -->
+                                 и снимки процессов; состав/порядок - точечные Remove/Insert
+                                 по постоянной коллекции, без пересборки ItemsSource -->
                             <DataTemplate x:DataType="local:TaskRowViewModel">
                                 <Grid ColumnSpacing="10" Padding="12,6"
                                       BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"

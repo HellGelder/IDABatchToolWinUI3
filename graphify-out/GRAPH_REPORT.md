@@ -1,26 +1,26 @@
-# Graph Report - IDABatchToolWinUI3  (2026-12-04)
+# Graph Report - IDABatchToolWinUI3  (2026-12-07)
 
 ## Corpus Check
-- 106 files · ~154,558 words
+- 108 files · ~155,299 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 9 file(s) not represented in the graph (top: (none) 3, .props 1, .appxmanifest 1)
 
 ## Summary
-- 1948 nodes · 3867 edges · 104 communities (87 shown, 13 thin omitted)
+- 1968 nodes · 3905 edges · 119 communities (98 shown, 15 thin omitted)
 - Extraction: 97% EXTRACTED · 3% INFERRED · 0% AMBIGUOUS · INFERRED: 117 edges (avg confidence: 0.83)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `242b9655`
+- Built from commit: `56391eca`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
 ## Community Hubs (Navigation)
 - .Enrich
-- SfaPage
+- AnalysisPage
 - IdaRunner
-- SettingsPage
-- AnalysisMonitor
+- .WarnAsync
+- .BeginSession
 - .FindExecutables
 - DirectoriesDiffServiceTests
 - export_data.py
@@ -30,13 +30,13 @@
 - DiffProcessRunner
 - Page
 - report_bridge.py
-- .StartAnalysisAsync
+- SettingsPage
 - JobObject
 - VersionCheckService
-- AnalysisPage
+- SfaPage
 - Page
 - DocSearchManager
-- .RunAsync
+- ProcessPulse
 - Page
 - DiffWorker
 - OutcomeTracker
@@ -48,16 +48,16 @@
 - Page
 - .MergeIntoJson
 - vipnet_ossl_whitelist.py
-- manpages_taxonomy.py
+- generate_analysis_index
 - README.md
 - .ReadJson
 - PairRowViewModel
-- .GitStartAsync
+- .Append
 - generate_analysis_report
 - manpages_build.py
 - AnalysisStatus
 - IDABatchToolWinUI.Diff
-- DirectoriesDiffService
+- .RunModulesAsync
 - .GenerateModuleReportsAsync
 - FileItem
 - DiffTaskRowViewModel
@@ -71,11 +71,10 @@
 - MainWindow
 - WhitelistApp
 - DiffJson
-- _SfaLog
-- Task
-- Window
+- _manpages_library_sections
+- .StartAnalysisAsync
 - Path
-- IDABatchToolWinUI.Workers
+- IDABatchToolWinUI.Models
 - MonitorEntry
 - ImportScan
 - ThreadCardViewModel
@@ -86,28 +85,28 @@
 - DiffPage
 - LibraryMatchingTest
 - PairTreeNodeViewModel
-- generate_analysis_index
+- build_sfa_index
 - TaskThreadCard
 - AppNotifier.cs
 - .ProcessPostPairAsync
 - .Run
-- ToolLocator
+- .StartComparisonAsync
 - TaskManagerWindow
 - VersionCheckState
-- .ComparePair
+- DirectoriesDiffService
 - TextBox
 - .ParseLatestVersion
 - AppLog
 - List
 - VersionConsistencyTests
-- MonitorFileStatus
+- Task
 - TextBlock
 - AddAnalysisToggle
 - RadioButton
 - InputScannerTests
 - .ExportAsync
 - .ExtractArchiveAsync
-- DirsDiffStats
+- .Sync
 - EntryKind
 - CheckBox
 - GitThreadsItems
@@ -116,10 +115,24 @@
 - GitThreadsGroup
 - PairsTree
 - StagesPanel
+- ConfigService
+- HtmlGenResult
+- AnalysisMonitor
+- .Save
+- .Run
+- .RunAsync
+- ProcessRunnerTests
+- .RunScriptOnBaseAsync
+- _manpages_get_page
+- .Error
+- ProcessResult
+- .SafeFireAndForget
+- ProcessRegistry
+- .ReadManPagesInfo
 
 ## God Nodes (most connected - your core abstractions)
-1. `DiffPage` - 77 edges
-2. `IDABatchToolWinUI.Services` - 55 edges
+1. `DiffPage` - 78 edges
+2. `IDABatchToolWinUI.Services` - 57 edges
 3. `Page` - 53 edges
 4. `SfaPage` - 42 edges
 5. `AnalysisPage` - 41 edges
@@ -144,34 +157,34 @@
 ## Import Cycles
 - None detected.
 
-## Communities (104 total, 13 thin omitted)
+## Communities (119 total, 15 thin omitted)
 
 ### Community 0 - ".Enrich"
 Cohesion: 0.20
 Nodes (11): Action, Dictionary, HashSet, IEnumerable, List, Tag, DiffJsonEnricher, I1 (+3 more)
 
-### Community 1 - "SfaPage"
+### Community 1 - "AnalysisPage"
 Cohesion: 0.07
-Nodes (17): Action, DispatcherQueueTimer, Func, List, RoutedEventArgs, Tag, Task, SfaPage (+9 more)
+Nodes (16): Action, DispatcherQueueTimer, Func, List, RoutedEventArgs, Task, TaskManagerWindow, AnalysisPage (+8 more)
 
 ### Community 2 - "IdaRunner"
-Cohesion: 0.09
-Nodes (20): IReadOnlyList, ArtifactCleanup, Action, CancellationToken, DateTime, Dictionary, IEnumerable, IReadOnlyList (+12 more)
+Cohesion: 0.12
+Nodes (12): Action, DateTime, IEnumerable, IdaRunner, ErrorCallback, FileDoneCallback, FileStartCallback, IdatPath (+4 more)
 
-### Community 3 - "SettingsPage"
-Cohesion: 0.05
-Nodes (35): Code, ContentDialogResult, LogPath, Action, Func, IEnumerable, RoutedEventArgs, Task (+27 more)
-
-### Community 4 - "AnalysisMonitor"
+### Community 3 - ".WarnAsync"
 Cohesion: 0.20
-Nodes (8): IEnumerable, IReadOnlyList, List, AnalysisMonitor, IsSessionActive, MaxWorkers, Fact, MonitorTests
+Nodes (10): ContentDialogResult, ContentDialog, ContentDialog, IReadOnlyList, Task, TextBox, Window, UiDialogs (+2 more)
+
+### Community 4 - ".BeginSession"
+Cohesion: 0.35
+Nodes (4): IEnumerable, IReadOnlyList, Fact, MonitorTests
 
 ### Community 5 - ".FindExecutables"
 Cohesion: 0.12
-Nodes (12): IReadOnlyDictionary, PlatformDef, IEnumerable, PlatformDef, PlatformInfo, Keys, List, ExecutableFinder (+4 more)
+Nodes (13): IReadOnlyDictionary, PlatformDef, IEnumerable, PlatformDef, PlatformInfo, Keys, IEnumerable, List (+5 more)
 
 ### Community 6 - "DirectoriesDiffServiceTests"
-Cohesion: 0.19
+Cohesion: 0.18
 Nodes (8): Diff, Log, Stats, Fact, IReadOnlyList, List, Task, DirectoriesDiffServiceTests
 
 ### Community 7 - "export_data.py"
@@ -179,56 +192,56 @@ Cohesion: 0.07
 Nodes (43): Any, _compute_file_hashes(), _decompile_function(), _elf_flag_names(), _elf_meta_template(), export_to_json(), callback(), _extract_framework_name() (+35 more)
 
 ### Community 8 - "AppConfig"
-Cohesion: 0.08
-Nodes (18): Dictionary, AppConfig, BindiffExecutable, DefaultInputDir, DiffAddAnalysis, IdaExecutable, LogLevel, MaxIda (+10 more)
+Cohesion: 0.16
+Nodes (12): AppConfig, BindiffExecutable, DefaultInputDir, DiffAddAnalysis, IdaExecutable, LogLevel, MaxIda, Theme (+4 more)
 
 ### Community 9 - "HtmlGenWorker"
-Cohesion: 0.05
-Nodes (35): AppWindow, AppWindowClosingEventArgs, Msg, Total, ConcurrentDictionary, Task, TimeSpan, ProcessRegistry (+27 more)
+Cohesion: 0.13
+Nodes (13): Msg, Total, Stopwatch, StreamWriter, Cur, IReadOnlyList, Process, Task (+5 more)
 
 ### Community 10 - "system_modules.py"
-Cohesion: 0.05
-Nodes (45): _build_category_key_map(), get_module_category(), get_module_category_and_description(), _manpages_lib_dict(), Логика классификации и группировка модулей по категориям. Linux / Android…, Возвращает категорию и описание категории (используется в отчётах). Поиск по…, Возвращает короткое название категории модуля (или пустую строку). Быстрая…, Строит и кэширует отображение «ключ модуля → категория». Приоритет задаётся… (+37 more)
+Cohesion: 0.06
+Nodes (43): _build_category_key_map(), get_module_category(), get_module_category_and_description(), _manpages_lib_dict(), Логика классификации и группировка модулей по категориям. Linux / Android…, Возвращает категорию и описание категории (используется в отчётах). Поиск по…, Возвращает короткое название категории модуля (или пустую строку). Быстрая…, Строит и кэширует отображение «ключ модуля → категория». Приоритет задаётся… (+35 more)
 
 ### Community 11 - "DiffProcessRunner"
-Cohesion: 0.16
-Nodes (14): Action, CancellationToken, Process, ProcessStartInfo, Regex, Task, TimeSpan, DiffProcessRunner (+6 more)
+Cohesion: 0.11
+Nodes (20): Action, CancellationToken, Process, ProcessStartInfo, Regex, Task, TimeSpan, DiffProcessRunner (+12 more)
 
 ### Community 12 - "Page"
 Cohesion: 0.14
 Nodes (21): Content.IsSelected, Content.LeafVisibility, Content.Name, Content.NodeWeight, Content.SizeText, Content.ToolTip, BindiffInfoButton, BrowseLeftButton (+13 more)
 
 ### Community 13 - "report_bridge.py"
-Cohesion: 0.06
-Nodes (64): _back_link(), _build_internal_set(), build_sfa_index(), _cancel_requested(), _collect_export_jsons(), emit_error(), emit_progress(), emit_result() (+56 more)
+Cohesion: 0.05
+Nodes (66): is_syscall_section(), Системность функции по секции её man-страницы. Системная функция - только из…, normalize_platform(), Приводит обозначение платформы к каноническому ключу. Неизвестное значение…, _back_link(), _build_internal_set(), _cancel_requested(), _collect_export_jsons() (+58 more)
 
-### Community 14 - ".StartAnalysisAsync"
-Cohesion: 0.25
-Nodes (4): Action, Func, List, Task
+### Community 14 - "SettingsPage"
+Cohesion: 0.21
+Nodes (4): IEnumerable, RoutedEventArgs, Task, SettingsPage
 
 ### Community 15 - "JobObject"
-Cohesion: 0.17
-Nodes (12): IO_COUNTERS, JOBOBJECT_BASIC_LIMIT_INFORMATION, JOBOBJECT_EXTENDED_LIMIT_INFORMATION, DllImport, IntPtr, Process, IO_COUNTERS, JobObject (+4 more)
+Cohesion: 0.10
+Nodes (17): IDisposable, IO_COUNTERS, JOBOBJECT_BASIC_LIMIT_INFORMATION, JOBOBJECT_EXTENDED_LIMIT_INFORMATION, IReadOnlyList, ArtifactCleanup, DllImport, IntPtr (+9 more)
 
 ### Community 16 - "VersionCheckService"
-Cohesion: 0.20
-Nodes (8): AssemblyInformationalVersionAttribute, CancellationToken, Regex, Task, TimeSpan, VersionCheckService, CurrentVersion, Version
-
-### Community 17 - "AnalysisPage"
 Cohesion: 0.18
-Nodes (5): DispatcherQueueTimer, RoutedEventArgs, TaskManagerWindow, AnalysisPage, IsBusy
+Nodes (8): AssemblyInformationalVersionAttribute, Regex, TimeSpan, VersionCheckService, CurrentVersion, InlineData, Theory, Version
+
+### Community 17 - "SfaPage"
+Cohesion: 0.19
+Nodes (4): Page, DispatcherQueueTimer, SfaPage, IsBusy
 
 ### Community 18 - "Page"
 Cohesion: 0.08
 Nodes (32): BrowseDirButton, CancelButton, CleanupCheck, DeleteJsonCheck, DetailsButton, ErrorLogTextBox, GenerateHtmlButton, InputDirTextBox (+24 more)
 
 ### Community 19 - "DocSearchManager"
-Cohesion: 0.08
-Nodes (20): _decode_bytes(), DocSearchManager, _find_npx(), _get_mcp_client(), _kill_process_tree(), _normalize_func_name(), _parse_npx_results(), Общий клиент MCP. Создаётся один раз: пул поиска состоит из нескольких потоков,… (+12 more)
+Cohesion: 0.09
+Nodes (18): _decode_bytes(), DocSearchManager, _get_mcp_client(), _kill_process_tree(), _normalize_func_name(), _parse_npx_results(), Общий клиент MCP. Создаётся один раз: пул поиска состоит из нескольких потоков,…, Менеджер параллельного поиска документации MS Learn. - Пул потоков (по… (+10 more)
 
-### Community 20 - ".RunAsync"
-Cohesion: 0.07
-Nodes (28): Bytes, IoCounters, Mtime, CancellationToken, CancellationTokenSource, DateTime, DllImport, IntPtr (+20 more)
+### Community 20 - "ProcessPulse"
+Cohesion: 0.13
+Nodes (15): Bytes, IoCounters, Mtime, CancellationToken, CancellationTokenSource, DateTime, DllImport, IntPtr (+7 more)
 
 ### Community 21 - "Page"
 Cohesion: 0.10
@@ -255,7 +268,7 @@ Cohesion: 0.11
 Nodes (17): _mcp_load_cached_session(), _mcp_save_cached_session(), _mcp_session_cache_path(), _McpConnection, McpDocClient, Клиент Microsoft Learn MCP: постоянное соединение, запрос на функцию. Замена…, POST к MCP по keep-alive соединению текущего потока. TLS-рукопожатие на каждый…, (session_id, tool) из кэша learn-cli - один раз на клиент. (+9 more)
 
 ### Community 27 - ".ParseProgressLine"
-Cohesion: 0.16
+Cohesion: 0.18
 Nodes (9): Best, Total, Done, Partial, Percent, Remaining, Fact, DiffProcessRunnerTests (+1 more)
 
 ### Community 28 - "platform_classifier.py"
@@ -274,9 +287,9 @@ Nodes (12): Address, Dictionary, IEnumerable, List, DiaphoraMatch, DiaphoraParse
 Cohesion: 0.17
 Nodes (18): _details(), _esc(), main(), _module_table(), _parse_whitelist(), _pe_exports(), ViPNet OSSL — белый перечень по таблицам импорта. Утилита пакета IDA Batch…, Формирует HTML-отчёт. (+10 more)
 
-### Community 32 - "manpages_taxonomy.py"
-Cohesion: 0.09
-Nodes (29): category_name_ru(), is_syscall_section(), lang_rank(), Таксономия man-pages - единственная таблица соответствия для классификации…, Русское название категории man-pages для интерфейса. Категории man-pages…, Порядок секции man для выбора страницы (неизвестные - в конец)., Порядок языка: русская страница предпочитается английской., Базовая секция man: «2const»/«2type» → «2», «3type» → «3». (+21 more)
+### Community 32 - "generate_analysis_index"
+Cohesion: 0.08
+Nodes (35): get_category_description(), Словесное описание категории (пусто для неизвестной категории)., category_name_ru(), module_library_key(), Таксономия man-pages - единственная таблица соответствия для классификации…, Русское название категории man-pages для интерфейса. Категории man-pages…, Базовая секция man: «2const»/«2type» → «2», «3type» → «3»., Русское название категории-секции man ('' - секция неизвестна). (+27 more)
 
 ### Community 33 - "README.md"
 Cohesion: 0.08
@@ -287,32 +300,32 @@ Cohesion: 0.30
 Nodes (8): Action, CancellationToken, List, Task, AddAnalysisRunner, StageFile, DiffPair, Stem
 
 ### Community 35 - "PairRowViewModel"
-Cohesion: 0.13
-Nodes (14): DirScanResult, IList, INotifyPropertyChanged, PairRowViewModel, IsSelected, Pair, RelKey, SizeText (+6 more)
-
-### Community 36 - ".GitStartAsync"
 Cohesion: 0.14
-Nodes (7): DependencyObject, CancellationToken, CancellationTokenSource, IReadOnlyList, ScrollViewer, TextBox, UiLog
+Nodes (13): DirScanResult, IList, PairRowViewModel, IsSelected, Pair, RelKey, SizeText, ToolTip (+5 more)
+
+### Community 36 - ".Append"
+Cohesion: 0.38
+Nodes (4): DependencyObject, ScrollViewer, TextBox, UiLog
 
 ### Community 37 - "generate_analysis_report"
-Cohesion: 0.08
-Nodes (27): describe_section(), describe_segment(), _normalize(), Справочник назначений секций и сегментов ELF на русском языке. Используется в…, Приводит имя секции/сегмента к виду, пригодному для поиска в словаре., Возвращает словесное назначение секции ELF. Порядок поиска: точное имя →…, Возвращает словесное назначение сегмента (программного заголовка) ELF. Args:…, _api_to_release() (+19 more)
+Cohesion: 0.09
+Nodes (25): describe_section(), describe_segment(), _normalize(), Справочник назначений секций и сегментов ELF на русском языке. Используется в…, Приводит имя секции/сегмента к виду, пригодному для поиска в словаре., Возвращает словесное назначение секции ELF. Порядок поиска: точное имя →…, Возвращает словесное назначение сегмента (программного заголовка) ELF. Args:…, _api_to_release() (+17 more)
 
 ### Community 38 - "manpages_build.py"
 Cohesion: 0.17
 Nodes (15): _collect_pages(), _library_tokens(), main(), render_one(), _names_and_summary(), Сборка встроенной БД man-pages для исполнения 2 (IDABatchToolWinUI). Собирает…, Короткие имена библиотек из секции LIBRARY/БИБЛИОТЕКА. Токены в скобках…, Рендер roff → HTML через pandoc (ман-ридер, stdin/stdout). (+7 more)
 
 ### Community 39 - "AnalysisStatus"
-Cohesion: 0.10
-Nodes (17): Canvas, Color, IEnumerable, List, TreemapControl, TreemapSegment, Grid, Rectangle (+9 more)
+Cohesion: 0.06
+Nodes (28): Canvas, Code, Color, IEnumerable, List, TreemapControl, TreemapSegment, Grid (+20 more)
 
 ### Community 40 - "IDABatchToolWinUI.Diff"
-Cohesion: 0.13
-Nodes (7): IDABatchToolWinUI.Controls, IDABatchToolWinUI.Models, IDABatchToolWinUI.Diff, BinDiffParser, Action, DiffPassRunner, Outcomes
+Cohesion: 0.15
+Nodes (5): IDABatchToolWinUI.Diff, BinDiffParser, Action, DiffPassRunner, Outcomes
 
-### Community 41 - "DirectoriesDiffService"
-Cohesion: 0.12
-Nodes (10): EnumerationOptions, ConcurrentDictionary, IEnumerable, Queue, Regex, Task, DirectoriesDiffService, ModuleInfo (+2 more)
+### Community 41 - ".RunModulesAsync"
+Cohesion: 0.16
+Nodes (10): IReadOnlyList, Queue, Task, DirsDiffStats, HasErrors, ModuleInfo, ModuleOutcome, ModuleRunResult (+2 more)
 
 ### Community 42 - ".GenerateModuleReportsAsync"
 Cohesion: 0.36
@@ -351,8 +364,8 @@ Cohesion: 0.23
 Nodes (7): ElementTheme, List, Window, ThemeHelper, CurrentElementTheme, CurrentTheme, WeakReference
 
 ### Community 52 - "MainWindow"
-Cohesion: 0.14
-Nodes (11): AnalysisPage, DiffPage, LaunchActivatedEventArgs, Dictionary, Task, MainWindow, NavigationView, NavigationViewSelectionChangedEventArgs (+3 more)
+Cohesion: 0.06
+Nodes (29): AnalysisPage, AppWindow, AppWindowClosingEventArgs, DiffPage, LaunchActivatedEventArgs, AppTitleBar, NavAnalysis, NavDiff (+21 more)
 
 ### Community 53 - "WhitelistApp"
 Cohesion: 0.24
@@ -362,25 +375,25 @@ Nodes (4): find_idat(), Ищет idat64.exe/idat.exe: параметр, config.y
 Cohesion: 0.18
 Nodes (7): Dictionary, HashSet, SqliteConnection, Task, DiffJson, JsonDictExtensions, JsonElement
 
-### Community 55 - "_SfaLog"
-Cohesion: 0.33
-Nodes (4): _manpages_open(), Открывает БД man-pages: первый читаемый файл из списка кандидатов. Базы старой…, Журнал генерации СФ (sfa_debug.log рядом с отчётами) - аналог _log…, _SfaLog
+### Community 55 - "_manpages_library_sections"
+Cohesion: 0.17
+Nodes (10): _manpages_embedded_path(), _manpages_library_sections(), _manpages_man2_libraries(), _manpages_open(), Открывает БД man-pages: первый читаемый файл из списка кандидатов. Базы старой…, r"""Встроенная БД документации: app\docs\manpages.db относительно _python. В…, Секции man-страниц по короткому имени библиотеки (теги модулей индекса).…, Токены библиотек, упомянутых в man2 — критерий системности Linux. Библиотека… (+2 more)
 
-### Community 56 - "Task"
-Cohesion: 0.23
-Nodes (3): Action, Func, Task
-
-### Community 57 - "Window"
-Cohesion: 0.16
-Nodes (14): AppTitleBar, NavAnalysis, NavDiff, NavFrame, NavSettings, NavSettingsBadge, NavSfa, NavView (+6 more)
+### Community 57 - ".StartAnalysisAsync"
+Cohesion: 0.19
+Nodes (6): Action, Func, List, RoutedEventArgs, Tag, Task
 
 ### Community 58 - "Path"
 Cohesion: 0.13
 Nodes (13): Path, LinuxReportsTest, Системность функций и теги модулей на синтетическом экспорте., Синтетический ELF-экспорт: системные, библиотечные и сырые вызовы., _write_export(), main(), _open_tar(), Распаковка man-страниц из архива корпуса в плоский каталог man*/. Поддержка:… (+5 more)
 
+### Community 61 - "IDABatchToolWinUI.Models"
+Cohesion: 0.17
+Nodes (4): IDABatchToolWinUI.Workers, IDABatchToolWinUI.Pages, IDABatchToolWinUI.Controls, IDABatchToolWinUI.Models
+
 ### Community 62 - "MonitorEntry"
-Cohesion: 0.13
-Nodes (14): DateTime, MonitorEntry, CpuTime, EndedAt, FileName, Key, MemoryMb, OsThreads (+6 more)
+Cohesion: 0.10
+Nodes (20): DateTime, MonitorEntry, CpuTime, EndedAt, FileName, Key, MemoryMb, OsThreads (+12 more)
 
 ### Community 63 - "ImportScan"
 Cohesion: 0.24
@@ -404,59 +417,55 @@ Nodes (11): TaskRowViewModel, Cpu, FileName, Key, Memory, OsThreads, Phase, Pid 
 
 ### Community 69 - "DiffPage"
 Cohesion: 0.10
-Nodes (9): Page, HeaderCheckBox, Cur, DispatcherQueueTimer, Queue, RoutedEventArgs, DiffPage, IsBusy (+1 more)
+Nodes (10): CancellationToken, CancellationTokenSource, Cur, DispatcherQueueTimer, IReadOnlyList, ObservableCollection, Queue, DiffPage (+2 more)
 
 ### Community 71 - "PairTreeNodeViewModel"
 Cohesion: 0.17
-Nodes (11): FontWeight, Visibility, PairTreeNodeViewModel, IsFolder, IsSelected, LeafVisibility, Name, NodeWeight (+3 more)
+Nodes (12): FontWeight, INotifyPropertyChanged, Visibility, PairTreeNodeViewModel, IsFolder, IsSelected, LeafVisibility, Name (+4 more)
 
-### Community 72 - "generate_analysis_index"
-Cohesion: 0.09
-Nodes (26): get_category_description(), Словесное описание категории (пусто для неизвестной категории)., module_library_key(), Короткое имя библиотеки man-pages для модуля ('' - определить нельзя)., _category_description(), _classify_module(), _collect_own_system_libs(), generate_analysis_index() (+18 more)
+### Community 72 - "build_sfa_index"
+Cohesion: 0.20
+Nodes (10): build_sfa_index(), _collect_own_system_libs(), _is_sfa_module(), _normalize_module_key(), Модуль входит в отчёты СФ: категория «Системные библиотеки ОС». Отчёты СФ…, Размер файла в байтах; 0, если файл исчез или недоступен. exists() + stat() в…, Канонический ключ модуля - как в исполнении 1…, Строит index-БД системных функций из JSON-файлов (аналог… (+2 more)
 
 ### Community 75 - "TaskThreadCard"
 Cohesion: 0.22
 Nodes (9): Brush, Visibility, TaskThreadCard, BusyVisibility, CardBorder, FileName, FreeVisibility, IsBusy (+1 more)
 
 ### Community 77 - ".ProcessPostPairAsync"
-Cohesion: 0.14
-Nodes (13): Action, CancellationToken, Task, BinDiffService, Action, CancellationToken, Task, DiffPairProcessor (+5 more)
+Cohesion: 0.22
+Nodes (8): Action, CancellationToken, Task, BinDiffService, Action, CancellationToken, Task, DiffPairProcessor
 
 ### Community 78 - ".Run"
-Cohesion: 0.22
-Nodes (7): excluded, newFiles, oldFiles, Action, CancellationToken, Dictionary, IReadOnlyList
+Cohesion: 0.27
+Nodes (6): excluded, newFiles, oldFiles, Action, CancellationToken, Dictionary
 
 ### Community 80 - "TaskManagerWindow"
-Cohesion: 0.29
-Nodes (4): Dictionary, DispatcherQueueTimer, IReadOnlyList, TaskManagerWindow
+Cohesion: 0.22
+Nodes (6): Dictionary, DispatcherQueueTimer, IReadOnlyList, ObservableCollection, TaskManagerWindow, Window
 
 ### Community 81 - "VersionCheckState"
-Cohesion: 0.24
-Nodes (5): VersionCheckResult, VersionCheckState, NoticeRead, Result, WindowActivatedEventArgs
+Cohesion: 0.23
+Nodes (6): CancellationToken, Task, VersionCheckResult, VersionCheckState, NoticeRead, Result
 
-### Community 82 - ".ComparePair"
-Cohesion: 0.17
-Nodes (7): chunk, EntryKind, FileStream, hash, isBinary, kind, lines
+### Community 82 - "DirectoriesDiffService"
+Cohesion: 0.14
+Nodes (11): chunk, EntryKind, EnumerationOptions, hash, isBinary, kind, lines, ConcurrentDictionary (+3 more)
 
 ### Community 83 - "TextBox"
 Cohesion: 0.20
 Nodes (10): DiffErrorTextBox, GitExcludesTextBox, GitLogTextBox, GitNewDirTextBox, GitOldDirTextBox, GitOutDirTextBox, LeftDirTextBox, OutputDirTextBox (+2 more)
 
-### Community 84 - ".ParseLatestVersion"
-Cohesion: 0.31
-Nodes (4): Fact, InlineData, Theory, VersionCheckServiceTests
-
 ### Community 85 - "AppLog"
-Cohesion: 0.11
-Nodes (13): IDisposable, Exception, IEnumerable, IReadOnlyList, List, AppLog, LogDirectories, Action (+5 more)
+Cohesion: 0.19
+Nodes (6): Exception, IEnumerable, IReadOnlyList, List, AppLog, LogDirectories
 
 ### Community 86 - "List"
-Cohesion: 0.58
+Cohesion: 0.36
 Nodes (4): A, B, Kind, List
 
-### Community 88 - "MonitorFileStatus"
-Cohesion: 0.25
-Nodes (6): MonitorFileStatus, Cancelled, Done, Failed, Pending, Running
+### Community 88 - "Task"
+Cohesion: 0.16
+Nodes (5): HeaderCheckBox, Action, Func, RoutedEventArgs, Task
 
 ### Community 89 - "TextBlock"
 Cohesion: 0.29
@@ -478,9 +487,9 @@ Nodes (3): Fact, Task, InputScannerTests
 Cohesion: 0.17
 Nodes (10): Action, CancellationToken, Reason, Task, DiaphoraService, CancellationToken, Func, List (+2 more)
 
-### Community 95 - "DirsDiffStats"
-Cohesion: 0.47
-Nodes (4): DirsDiffStats, HasErrors, ModuleOutcome, ModuleRunResult
+### Community 95 - ".Sync"
+Cohesion: 0.22
+Nodes (7): IReadOnlyList, ObservableCollection, ObservableListSync, Action, Fact, ObservableCollection, ObservableListSyncTests
 
 ### Community 96 - "EntryKind"
 Cohesion: 0.33
@@ -494,25 +503,73 @@ Nodes (4): GitFullDiffCheckBox, GitModulesCheckBox, GitSourcesOnlyCheckBox, Chec
 Cohesion: 0.67
 Nodes (3): GitThreadsItems, TaskRowsList, ItemsControl
 
+### Community 104 - "ConfigService"
+Cohesion: 0.26
+Nodes (4): Dictionary, ConfigService, MiniYaml, YamlMapExtensions
+
+### Community 105 - "HtmlGenResult"
+Cohesion: 0.13
+Nodes (15): HtmlGenResult, CachedTotal, FoundCount, GeneratedCount, IndexPath, InputDir, Platform, ReportsDir (+7 more)
+
+### Community 106 - "AnalysisMonitor"
+Cohesion: 0.28
+Nodes (4): List, AnalysisMonitor, IsSessionActive, MaxWorkers
+
+### Community 108 - ".Run"
+Cohesion: 0.20
+Nodes (7): Action, Func, Action, DispatcherQueue, Func, Task, UiThread
+
+### Community 109 - ".RunAsync"
+Cohesion: 0.33
+Nodes (6): Action, CancellationToken, Process, ProcessStartInfo, Task, ProcessRunner
+
+### Community 110 - "ProcessRunnerTests"
+Cohesion: 0.49
+Nodes (4): Fact, ProcessStartInfo, Task, ProcessRunnerTests
+
+### Community 111 - ".RunScriptOnBaseAsync"
+Cohesion: 0.56
+Nodes (4): CancellationToken, Dictionary, IReadOnlyList, Task
+
+### Community 112 - "_manpages_get_page"
+Cohesion: 0.25
+Nodes (8): lang_rank(), Порядок секции man для выбора страницы (неизвестные - в конец)., Порядок языка: русская страница предпочитается английской., section_rank(), _manpages_candidates(), _manpages_get_page(), Варианты имени для поиска man-pages: без версии символа (@GLIBC_...) и без…, Документация функции из встроенной БД man-pages. Одна страница на функцию по…
+
+### Community 114 - "ProcessResult"
+Cohesion: 0.40
+Nodes (3): TimeSpan, ProcessResult, Success
+
+### Community 115 - ".SafeFireAndForget"
+Cohesion: 0.33
+Nodes (4): Action, Exception, Task, TaskExtensions
+
+### Community 116 - "ProcessRegistry"
+Cohesion: 0.40
+Nodes (3): ConcurrentDictionary, ProcessRegistry, HasActive
+
+### Community 117 - ".ReadManPagesInfo"
+Cohesion: 0.50
+Nodes (3): Count, SizeMb, Versions
+
 ## Knowledge Gaps
 - **232 isolated node(s):** `ConfigStore`, `IDABatchToolWinUI.Controls`, `StageFile`, `MatchedFunctions`, `Unmatched1` (+227 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 674 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **13 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 679 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **15 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `FileItem` connect `FileItem` to `SfaPage`, `AnalysisStatus`, `.StartAnalysisAsync`, `AnalysisPage`, `Path`?**
-  _High betweenness centrality (0.350) - this node is a cross-community bridge._
+- **Why does `FileItem` connect `FileItem` to `AnalysisPage`, `Path`, `SfaPage`, `AnalysisStatus`?**
+  _High betweenness centrality (0.356) - this node is a cross-community bridge._
 - **Why does `Path` connect `Path` to `manpages_build.py`, `FileItem`, `collect_imports`, `WhitelistApp`, `vipnet_ossl_whitelist.py`?**
-  _High betweenness centrality (0.349) - this node is a cross-community bridge._
-- **Why does `IDABatchToolWinUI.Services` connect `IDABatchToolWinUI.Services` to `IdaRunner`, `SettingsPage`, `.FindExecutables`, `AppConfig`, `HtmlGenWorker`, `JobObject`, `.RunAsync`, `OutcomeTracker`, `.GitStartAsync`, `AnalysisStatus`, `IDABatchToolWinUI.Diff`, `.GenerateModuleReportsAsync`, `FileItem`, `App`, `ThemeHelper`, `IDABatchToolWinUI.Workers`, `AppNotifier.cs`, `ToolLocator`, `VersionCheckState`, `AppLog`, `MonitorFileStatus`, `.ExtractArchiveAsync`, `DirsDiffStats`?**
-  _High betweenness centrality (0.230) - this node is a cross-community bridge._
+  _High betweenness centrality (0.355) - this node is a cross-community bridge._
+- **Why does `LinuxReportsTest` connect `Path` to `system_modules.py`?**
+  _High betweenness centrality (0.228) - this node is a cross-community bridge._
 - **What connects `ConfigStore`, `IDABatchToolWinUI.Controls`, `StageFile` to the rest of the system?**
   _232 weakly-connected nodes found - possible documentation gaps or missing edges._
-- **Should `SfaPage` be split into smaller, more focused modules?**
-  _Cohesion score 0.0712280701754386 - nodes in this community are weakly interconnected._
+- **Should `AnalysisPage` be split into smaller, more focused modules?**
+  _Cohesion score 0.07283702213279677 - nodes in this community are weakly interconnected._
 - **Should `IdaRunner` be split into smaller, more focused modules?**
-  _Cohesion score 0.09024390243902439 - nodes in this community are weakly interconnected._
-- **Should `SettingsPage` be split into smaller, more focused modules?**
-  _Cohesion score 0.05 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.11764705882352941 - nodes in this community are weakly interconnected._
+- **Should `.FindExecutables` be split into smaller, more focused modules?**
+  _Cohesion score 0.12298387096774194 - nodes in this community are weakly interconnected._

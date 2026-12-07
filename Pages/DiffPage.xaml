@@ -317,9 +317,9 @@
 
                                     <ItemsControl x:Name="TaskRowsList">
                                         <ItemsControl.ItemTemplate>
-                                            <!-- Строки обновляются на месте (INPC): все поля OneWay,
-                                                 пересборка ItemsSource - только при смене состава
-                                                 или активности строк (см. DiffTaskRowViewModel) -->
+                                            <!-- Строки обновляются на месте (INPC): все поля OneWay;
+                                                 состав/порядок меняются точечными Remove/Insert
+                                                 по постоянной коллекции (см. DiffTaskRowViewModel) -->
                                             <DataTemplate x:DataType="models:DiffTaskRowViewModel">
                                                 <Grid ColumnSpacing="8" Padding="10,3"
                                                       BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
