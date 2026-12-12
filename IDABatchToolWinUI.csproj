@@ -55,6 +55,7 @@
     <!-- vendor: js И css (datatables.min.css нужен отчётам; без него таблицы без стилей) -->
     <Content Include="_python\vendor\*.*" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="scripts\export_data.py" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="scripts\check_ida_packages.py" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="config.yaml" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="bindiff.exe" CopyToOutputDirectory="PreserveNewest" Condition="Exists('bindiff.exe')" />
   </ItemGroup>

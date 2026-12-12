@@ -53,6 +53,7 @@
     <Compile Include="..\..\Diff\IdenticalPairsService.cs" Link="Linked\IdenticalPairsService.cs" />
     <Compile Include="..\..\Services\DirectoriesDiffService.cs" Link="Linked\DirectoriesDiffService.cs" />
     <Compile Include="..\..\Services\ObservableListSync.cs" Link="Linked\ObservableListSync.cs" />
+    <Compile Include="..\..\Services\IdaPythonEnvironment.cs" Link="Linked\IdaPythonEnvironment.cs" />
   </ItemGroup>
 
 </Project>

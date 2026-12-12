@@ -34,6 +34,7 @@
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
 
@@ -149,8 +150,17 @@
                 </StackPanel>
             </Border>
 
+            <!-- Пакеты IDAPython (Diaphora): проверка при открытии вкладки,
+                 при нехватке пакетов - инфобар-ворнинг с готовой pip-командой -->
+            <Border Grid.Row="6" Style="{StaticResource GroupBoxStyle}">
+                <StackPanel Spacing="6">
+                    <InfoBar x:Name="IdaPackagesInfoBar" IsOpen="False" IsClosable="False"
+                             Severity="Warning" />
+                </StackPanel>
+            </Border>
+
             <!-- Сохранить -->
-            <Button x:Name="SaveSettingsButton" Grid.Row="6"
+            <Button x:Name="SaveSettingsButton" Grid.Row="7"
                     Content="Сохранить настройки"
                     Width="180" HorizontalAlignment="Center" Height="34" Margin="0,4,0,0" />
         </Grid>
