@@ -124,6 +124,64 @@ public sealed class DiffParserTests : IDisposable
         Assert.Equal("0x5", u["address"]);
     }
 
+    [Fact]
+    public void DiaphoraParser_ReadsNodesMlAndSkipsMultimatch()
+    {
+        var db = Path_("t_ml_result.sqlite");
+        using (var conn = new SqliteConnection($"Data Source={db};Pooling=False"))
+        {
+            conn.Open();
+            Exec(conn, "CREATE TABLE results (type TEXT, line TEXT, address TEXT, name TEXT, address2 TEXT, name2 TEXT, ratio TEXT, nodes1 INTEGER, nodes2 INTEGER, description TEXT)");
+            Exec(conn, "INSERT INTO results VALUES ('best','00000','10','f1','20','f1b','0.9500000',4,5,'Same name')");
+            Exec(conn, "INSERT INTO results VALUES ('partial','00001','30','f2','40','f2b','0.7000000',2,3,'Same constants')");
+            // Неразрешённый multimatch - не совпадение, в matched_functions не входит
+            Exec(conn, "INSERT INTO results VALUES ('multimatch','00002','50','f3','60','f3b','0.8000000',1,1,'Same constants')");
+            Exec(conn, "CREATE TABLE ml_matches (address TEXT, address2 TEXT, type TEXT, description TEXT)");
+            Exec(conn, "INSERT INTO ml_matches VALUES ('00000010','00000020','best','ML DecisionTreeClassifier()')");
+            Exec(conn, "CREATE TABLE unmatched (type TEXT, address TEXT, name TEXT)");
+        }
+
+        var json = Path_("merge_ml.diff.json");
+        DiffJson.WriteJson(json, new System.Collections.Generic.Dictionary<string, object?>
+        {
+            ["matched_functions"] = new System.Collections.Generic.List<object?>
+            {
+                // та же пара уже есть из BinDiff → станет both и получит поля Diaphora
+                new System.Collections.Generic.Dictionary<string, object?>
+                {
+                    ["address1"] = "0x10", ["name1"] = "f1",
+                    ["address2"] = "0x20", ["name2"] = "f1b",
+                    ["similarity"] = 0.8, ["confidence"] = 0.9,
+                    ["algorithm_name"] = "VeryStrong", ["source"] = "bindiff",
+                },
+            },
+            ["total_functions1"] = 3,
+        });
+
+        DiaphoraParser.MergeIntoJson(json, db);
+        var d = DiffJson.ReadJson(json)!;
+
+        var matches = Assert.IsType<System.Collections.Generic.List<object?>>(d["matched_functions"]);
+        Assert.Equal(2, matches.Count); // multimatch исключён
+        Assert.Equal(1L, Convert.ToInt64(d["diaphora_multimatch_count"]));
+        Assert.Equal(1L, Convert.ToInt64(d["diaphora_ml_matched_count"]));
+
+        var dicts = matches.Select(m => (System.Collections.Generic.Dictionary<string, object?>)m!).ToList();
+        var both = dicts.Single(m => Convert.ToString(m["source"]) == "both");
+        Assert.Equal(4, Convert.ToInt32(both["diaphora_nodes1"]));
+        Assert.Equal(5, Convert.ToInt32(both["diaphora_nodes2"]));
+        Assert.Equal("best", both["diaphora_match_type"]);
+        Assert.Equal("Same name", both["diaphora_algorithm_name"]);
+        Assert.True((bool)both["ml_match"]!);
+        Assert.Contains("DecisionTree", Convert.ToString(both["ml_classifier"]));
+
+        var dp = dicts.Single(m => Convert.ToString(m["source"]) == "diaphora");
+        Assert.Equal("partial", dp["match_type"]);
+        Assert.Equal(2, Convert.ToInt32(dp["nodes1"]));
+        Assert.Equal(3, Convert.ToInt32(dp["nodes2"]));
+        Assert.False((bool)dp["ml_match"]!);
+    }
+
     // ───────────── DiffJsonEnricher ─────────────
 
     [Fact]
@@ -205,6 +263,38 @@ public sealed class DiffParserTests : IDisposable
         Assert.Equal(1, Convert.ToInt64(d["total_unmatched"]));
         Assert.Equal("ida_export", d["unmatched_source"]);
         Assert.NotNull(note); // «отброшено 1 пар ...»
+    }
+
+    [Fact]
+    public void ApplyIdaExportTruth_RecountsDiaphoraMlMatches()
+    {
+        var prim = Path_("mlp.export.json");
+        var sec = Path_("mls.export.json");
+        File.WriteAllText(prim, """{"functions":[{"start_ea":"0x1","name":"f1"}]}""");
+        File.WriteAllText(sec, """{"functions":[{"start_ea":"0x10","name":"f1b"}]}""");
+        var diff = Path_("ml.diff.json");
+        DiffJson.WriteJson(diff, new System.Collections.Generic.Dictionary<string, object?>
+        {
+            ["matched_functions"] = new System.Collections.Generic.List<object?>
+            {
+                new System.Collections.Generic.Dictionary<string, object?>
+                {
+                    ["address1"] = "0x1", ["address2"] = "0x10", ["source"] = "diaphora",
+                    ["ml_match"] = true, ["ml_classifier"] = "ML DecisionTreeClassifier()",
+                },
+                // псевдофункция: будет отброшена, ML-счётчик не должен её учесть
+                new System.Collections.Generic.Dictionary<string, object?>
+                {
+                    ["address1"] = "0xDEAD", ["address2"] = "0xBEEF", ["source"] = "diaphora",
+                    ["ml_match"] = true,
+                },
+            },
+        });
+
+        DiffJsonEnricher.ApplyIdaExportTruth(diff, prim, sec);
+
+        var d = DiffJson.ReadJson(diff)!;
+        Assert.Equal(1L, Convert.ToInt64(d["diaphora_ml_matched_count"]));
     }
 
     [Fact]

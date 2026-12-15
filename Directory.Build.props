@@ -1,4 +1,4 @@
-﻿<Project>
+<Project>
 
   <!--
     Единый источник версии сборки (F2). Автоматически импортируется MSBuild
@@ -10,10 +10,10 @@
     Лончер и zip штампуются версией из этого файла автоматически.
   -->
   <PropertyGroup>
-    <Version>1.0.4.3</Version>
-    <FileVersion>1.0.4.3</FileVersion>
-    <AssemblyVersion>1.0.4.3</AssemblyVersion>
-    <InformationalVersion>1.0.4.3</InformationalVersion>
+    <Version>1.0.5.0</Version>
+    <FileVersion>1.0.5.0</FileVersion>
+    <AssemblyVersion>1.0.5.0</AssemblyVersion>
+    <InformationalVersion>1.0.5.0</InformationalVersion>
   </PropertyGroup>
 
 </Project>

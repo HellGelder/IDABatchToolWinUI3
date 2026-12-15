@@ -1,6 +1,6 @@
 #!/usr/bin/python
 
-__all__ = ["ML_AVAILABLE", "get_model_comparison_data"]
+__all__ = ["ML_AVAILABLE", "get_model_comparison_data", "load_ml_model"]
 
 import json
 
@@ -148,6 +148,113 @@ def compare_row(d : dict, same_binary : bool) -> COutputRow:
   return out
 
 #-------------------------------------------------------------------------------
+def _upgrade_tree_nodes(nodes, node_dtype):
+  """
+  Upgrade a Tree node ndarray pickled by an older scikit-learn to the node
+  dtype expected by the installed one (1.10+ added left_cat_bitset and
+  split_kind fields).
+  """
+  import numpy as np
+
+  if not isinstance(nodes, np.ndarray) or not nodes.dtype.names:
+    return nodes
+  if all(name in nodes.dtype.names for name in node_dtype.names):
+    return nodes
+  if 'left_child' not in nodes.dtype.names:
+    return nodes
+
+  upgraded = np.zeros(nodes.shape[0], dtype=node_dtype)
+  for name in nodes.dtype.names:
+    if name in upgraded.dtype.names:
+      upgraded[name] = nodes[name]
+  if 'split_kind' in upgraded.dtype.names and 'split_kind' not in nodes.dtype.names:
+    # Older pickles have only numerical splits and leaves.
+    upgraded['split_kind'] = np.where(nodes['left_child'] < 0, np.int8(-1), np.int8(0))
+  return upgraded
+
+
+def _load_model_compat(path):
+  """
+  Load a joblib-pickled model whose Tree node array has an older dtype by
+  converting the pickled arrays on the fly (sklearn 1.10+ cannot unpickle
+  models trained with 1.8/1.9 natively).
+  """
+  import pickle
+  import warnings
+
+  import numpy as np
+  import sklearn.tree._tree as _tree
+  from joblib import numpy_pickle as _jnp
+
+  real_tree = _tree.Tree
+  node_dtype = np.dtype(_tree.NODE_DTYPE)
+
+  def tree_ctor(*args):
+    if len(args) >= 4:
+      return real_tree(*args)
+    try:
+      return real_tree(*args)
+    except TypeError:
+      n_features, n_classes, n_outputs = args[:3]
+      n_categories = np.full(n_features, -1, dtype=np.intp)
+      return real_tree(n_features, n_classes, n_outputs, n_categories)
+
+  class CompatUnpickler(_jnp.NumpyUnpickler):
+    def load_build(self):
+      if len(self.stack) >= 2:
+        obj, state = self.stack[-2], self.stack[-1]
+        if isinstance(obj, real_tree) and isinstance(state, dict) and 'nodes' in state:
+          upgraded = _upgrade_tree_nodes(state['nodes'], node_dtype)
+          if upgraded is not state['nodes']:
+            state = dict(state)
+            state['nodes'] = upgraded
+            self.stack[-1] = state
+      super().load_build()
+    dispatch = _jnp.NumpyUnpickler.dispatch.copy()
+    dispatch[pickle.BUILD[0]] = load_build
+
+  with open(path, 'rb') as f:
+    with _jnp._validate_fileobject_and_memmap(f, path, None) as (file_handle, _):
+      unpickler = CompatUnpickler(path, file_handle, True, mmap_mode=None)
+      _tree.Tree = tree_ctor
+      try:
+        with warnings.catch_warnings():
+          warnings.simplefilter("ignore")
+          model = unpickler.load()
+      finally:
+        _tree.Tree = real_tree
+
+  # Newer scikit-learn expects this fitted attribute when predicting.
+  if hasattr(model, "tree_") and not hasattr(model, "is_categorical_"):
+    model.is_categorical_ = None
+  # Новые версии sklearn добавляют параметры конструктора (1.10:
+  # categorical_features) - без атрибута падают repr/get_params.
+  try:
+    import inspect
+    for name, param in inspect.signature(type(model).__init__).parameters.items():
+      if name != "self" and not hasattr(model, name) and param.default is not inspect.Parameter.empty:
+        setattr(model, name, param.default)
+  except Exception:
+    pass
+  return model
+
+
+def load_ml_model(path : str):
+  """
+  Load the trained ML model. Falls back to a compatibility loader when the
+  model pickle was created by an older scikit-learn version.
+  """
+  import joblib
+
+  try:
+    return joblib.load(path)
+  except Exception as first_error:
+    try:
+      return _load_model_compat(path)
+    except Exception:
+      raise first_error
+
+
 def get_model_comparison_data(d : dict, same_arch : bool) -> pd.DataFrame:
   ret = compare_row(d, False)
   ret.values["cpu"] = same_arch

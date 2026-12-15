@@ -37,6 +37,32 @@ from io import StringIO
 from threading import Lock
 from multiprocessing import cpu_count
 
+# PATCH (IDABatchTool): в IDA к моменту запуска скрипта уже загружен
+# установленный пользователем плагин Diaphora (другая, старая версия) и его
+# модули лежат в sys.modules, а его каталог стоит в sys.path раньше каталога
+# вендоренной копии. Вычищаем чужие модули и поднимаем свой каталог в начало
+# sys.path, иначе импорты (ml, db_support, jkutils, diaphora_heuristics,
+# diaphora) резолвятся в посторонний плагин.
+_VENDOR_MODULES = (
+  "diaphora", "diaphora_config", "diaphora_heuristics", "diaphora_ida",
+  "diaphora_ida_ui", "diaphora_plugin", "diaphora_import", "diaphora_load",
+  "diaphora_load_and_import", "ml", "db_support", "jkutils", "pygments",
+  "others", "codecut",
+)
+_SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+_SCRIPT_DIR_NORM = os.path.normcase(_SCRIPT_DIR)
+for _mod_name in list(sys.modules):
+  if _mod_name.split(".", 1)[0] not in _VENDOR_MODULES:
+    continue
+  _mod_path = getattr(sys.modules.get(_mod_name), "__file__", None)
+  if not _mod_path:
+    continue
+  _mod_full = os.path.normcase(os.path.abspath(_mod_path))
+  if not _mod_full.startswith(_SCRIPT_DIR_NORM + os.sep):
+    del sys.modules[_mod_name]
+if sys.path[0] != _SCRIPT_DIR:
+  sys.path.insert(0, _SCRIPT_DIR)
+
 import diaphora_config as config
 import diaphora_heuristics
 
@@ -53,7 +79,7 @@ except ImportError:
 from difflib import unified_diff
 
 import ml
-from ml.basic_engine import get_model_comparison_data, ML_AVAILABLE
+from ml.basic_engine import get_model_comparison_data, load_ml_model, ML_AVAILABLE
 
 from diaphora_heuristics import (
   HEURISTICS,
@@ -440,6 +466,9 @@ class CBinDiff:
     self.percent = 0
 
     self.classifier = None
+    # PATCH (IDABatchTool): пары, подтверждённые ML-классификатором,
+    # и их описание - сохраняются в result-SQLite (таблица ml_matches).
+    self.ml_matches = {}
 
     ####################################################################
     # LIMITS
@@ -2305,7 +2334,7 @@ class CBinDiff:
           if name not in self.matched_primary:
             ea = row[1]
             choose.add_item(CChooser.Item(ea, name))
-        self.unmatched_second = choose
+        self.unmatched_primary = choose
 
       sql = "select name, address from diff.functions"
       cur.execute(sql)
@@ -2318,7 +2347,7 @@ class CBinDiff:
           if name not in self.matched_secondary:
             ea = row["address"]
             choose.add_item(CChooser.Item(ea, name))
-        self.unmatched_primary = choose
+        self.unmatched_second = choose
     finally:
       cur.close()
 
@@ -2389,6 +2418,32 @@ class CBinDiff:
               item_list = list(item)
               item_list.insert(0, category)
               cur.execute(sql_cmd, item_list)
+
+        # PATCH (IDABatchTool): пары, подтверждённые ML-классификатором, -
+        # отдельной таблицей, чтобы потребитель результата мог разметить их
+        # в отчёте (описание содержит классификатор «ML ...»).
+        ml_matches = getattr(self, "ml_matches", None)
+        if ml_matches:
+          cur.execute(
+            "create table if not exists ml_matches "
+            "(address text, address2 text, type text, description text)"
+          )
+          for category in ("best", "partial", "unreliable"):
+            chooser = d[category][0]
+            if chooser is None:
+              continue
+            for item in chooser.items:
+              try:
+                ea1 = int(item[1], 16)
+                ea2 = int(item[3], 16)
+              except (TypeError, ValueError):
+                continue
+              desc = ml_matches.get((ea1, ea2))
+              if desc is not None:
+                cur.execute(
+                  "insert or ignore into ml_matches values (?, ?, ?, ?)",
+                  ("%08x" % ea1, "%08x" % ea2, category, desc),
+                )
 
       log(f"Diffing results saved in file '{filename}'.")
     finally:
@@ -2785,6 +2840,8 @@ class CBinDiff:
           nodes1 = main_d["nodes"]
           nodes2 = diff_d["nodes"]
           desc = f"ML {self.classifier}"
+          # PATCH (IDABatchTool): запоминаем пару для сохранения в result-SQLite.
+          self.ml_matches[(ea1, ea2)] = desc
 
           tmp_item = CChooser.Item(ea1, vfname1, ea2, vfname2, desc, ratio + score, nodes1, nodes2)
           self.ml_chooser.add_item(tmp_item)
@@ -3637,7 +3694,14 @@ class CBinDiff:
       row = cur.fetchone()
       d = dict(row)
       cmp_data = get_model_comparison_data(d, self.is_same_processor)
-      ret = self.classifier.predict(cmp_data)[0]
+      try:
+        ret = self.classifier.predict(cmp_data)[0]
+      except Exception as e:
+        # PATCH (IDABatchTool): несовместимая модель/версия scikit-learn не
+        # должна ронять весь дифф - отключаем ML до конца прогона.
+        log(f"WARNING: ML model prediction failed ({e}); disabling ML")
+        self.classifier = None
+        return 0
       if ret == 1:
         debug_refresh(f"ML model predicted {ret} for {main_d['name']} {diff_d['name']}")
     finally:
@@ -3647,9 +3711,16 @@ class CBinDiff:
 
   def apply_machine_learning(self):
     if ML_AVAILABLE and self.use_trained_model:
-      import joblib
-      self.classifier = joblib.load(config.ML_TRAINED_MODEL)
-      log(f"Using ML classifier {self.classifier}")
+      try:
+        # PATCH (IDABatchTool): загрузка с конвертацией модели, обученной
+        # старой scikit-learn (1.8/1.9), в актуальный формат Tree (1.10+).
+        self.classifier = load_ml_model(config.ML_TRAINED_MODEL)
+        log(f"Using ML classifier {self.classifier}")
+      except Exception as e:
+        # PATCH (IDABatchTool): модель обучена другой версией scikit-learn;
+        # без перехвата исключение валит дифф до сохранения результата.
+        log(f"WARNING: ML model cannot be loaded ({e}); continuing without ML")
+        self.classifier = None
 
   def get_callers_callees(self, db_name, func_id):
     cur = self.db_cursor()
@@ -3667,6 +3738,7 @@ class CBinDiff:
     Diff the current two databases (main and diff).
     """
     self.ratios_cache = {}
+    self.ml_matches = {}
     self.last_diff_db = db
     cur = self.db_cursor()
     self.try_attach(cur, db)

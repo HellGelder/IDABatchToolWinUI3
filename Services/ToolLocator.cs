@@ -9,8 +9,12 @@ namespace IDABatchToolWinUI.Services;
 public static class ToolLocator
 {
     public static string GetIdaExecutable(AppConfig cfg)
+        => GetIdaExecutable(cfg.IdaExecutable);
+
+    /// <summary>Поиск idat по строке из конфига/поля ввода (пустая = "idat.exe").</summary>
+    public static string GetIdaExecutable(string? configuredName)
     {
-        var name = string.IsNullOrWhiteSpace(cfg.IdaExecutable) ? "idat.exe" : cfg.IdaExecutable;
+        var name = string.IsNullOrWhiteSpace(configuredName) ? "idat.exe" : configuredName;
         return ResolveExe(name, FindIdaInCommonLocations, "idat.exe");
     }
 

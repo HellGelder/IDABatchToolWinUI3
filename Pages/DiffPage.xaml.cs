@@ -507,7 +507,7 @@ public sealed partial class DiffPage : Page
             else if (r.BindiffRaw == "error" || r.DiaphoraRaw == "error") errors++;
             else if (r.IsActive) active++;
             else if (r.BindiffRaw == "done" || r.DiaphoraRaw == "done") done++;
-            else if (r.BindiffRaw == "waiting" && r.DiaphoraRaw == "waiting") waiting++;
+            else if (IsPendingStatus(r.BindiffRaw) || IsPendingStatus(r.DiaphoraRaw)) waiting++;
         }
         TaskSummaryText.Text =
             $"Файлов: {_taskRows.Count}" +
@@ -517,6 +517,15 @@ public sealed partial class DiffPage : Page
             $" · Ошибки: {errors}" +
             (identical > 0 ? $" · Идентичны: {identical}" : "");
     }
+
+    /// <summary>Статус «в очереди»: waiting/no_analysis или текстовый статус фазы
+    /// («Экспорт из БД», «Пост-анализ», «Доанализ…»), пока пара не начала работу.</summary>
+    private static bool IsPendingStatus(string status) => status switch
+    {
+        "waiting" or "no_analysis" => true,
+        "analysis" or "done" or "error" or "identical" or "not_selected" or "cancelled" => false,
+        _ => true,
+    };
 
     /// <summary>Опрос живых процессов активных пар: CPU% (нормализован на ядра -
     /// как пульс анализа после фикса 1.0.1.0), память, потоки ОС. Строки обновляются
@@ -747,6 +756,7 @@ public sealed partial class DiffPage : Page
                 // Терминальный статус: процесс пары завершился - снимок обнуляется
                 if (status is "done" or "error" or "identical") row.ClearRuntimeStats();
                 ReorderTasks();
+                UpdateTaskSummary();
             }
             if (status is "done" or "error")
                 AppendLog($"[{engine}] {relKey} - {(status == "done" ? "успешно" : "ошибка")}");

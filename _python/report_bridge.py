@@ -2273,6 +2273,7 @@ def generate_diff_report(json_path, output_html, reports_dir):
         "engine": data.get("engine", "bindiff"),
         "matched_summary": data.get("matched_summary", {}),
         "matched_diaphora_only": data.get("matched_diaphora_only", []),
+        "diaphora_multimatch_count": data.get("diaphora_multimatch_count", 0),
         "imports_only_in_primary": data.get("imports_only_in_primary", []),
         "imports_only_in_secondary": data.get("imports_only_in_secondary", []),
         "matched_functions": data.get("matched_functions", []),

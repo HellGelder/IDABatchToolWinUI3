@@ -18,9 +18,9 @@
     "semantic_hash": ""
   },
   "IDABatchToolWinUI.csproj": {
-    "mtime": 1796047017.3273227,
-    "seen": 1796047953.9236076,
-    "ast_hash": "446a58fd3841996a3634ff45f02fbd48",
+    "mtime": 1797333476.5686476,
+    "seen": 1797333706.876516,
+    "ast_hash": "dbbf3a91c18711fafd4521b5001d60a5",
     "semantic_hash": ""
   },
   "MainWindow.xaml": {
@@ -66,27 +66,27 @@
     "semantic_hash": ""
   },
   "Pages/DiffPage.xaml": {
-    "mtime": 1796620849.4697845,
-    "seen": 1796621203.8683827,
-    "ast_hash": "f990fb0031a1141905724974e9cbded1",
+    "mtime": 1797337069.9253263,
+    "seen": 1797337315.4061887,
+    "ast_hash": "a4e905d676a55ab70956582c7aebf463",
     "semantic_hash": ""
   },
   "Pages/DiffPage.xaml.cs": {
-    "mtime": 1796620822.7618299,
-    "seen": 1796621203.8683856,
-    "ast_hash": "f212b1873fea5dd6013beca51989002f",
+    "mtime": 1797337070.041211,
+    "seen": 1797337315.4061933,
+    "ast_hash": "02cec7b448e51c1ce396c0a3d33c0ba1",
     "semantic_hash": ""
   },
   "Pages/SettingsPage.xaml": {
-    "mtime": 1794297530.8739932,
-    "seen": 1794298170.3551145,
-    "ast_hash": "80bc43e7576bf2f779d5e630f2240a85",
+    "mtime": 1797335622.3910942,
+    "seen": 1797337315.4061975,
+    "ast_hash": "ba20859b1f861167d887446cd538ef81",
     "semantic_hash": ""
   },
   "Pages/SettingsPage.xaml.cs": {
-    "mtime": 1794297579.7206469,
-    "seen": 1794298170.355117,
-    "ast_hash": "5ece7083a92bf06ab9bfd940ba051a4d",
+    "mtime": 1797335622.9153752,
+    "seen": 1797337315.406201,
+    "ast_hash": "89a88432a8c1d7d031cd2c3109644441",
     "semantic_hash": ""
   },
   "Pages/SfaPage.xaml": {
@@ -168,10 +168,10 @@
     "semantic_hash": "a8405ce084847c6b5a52c51e14f1f45e"
   },
   "Services/ToolLocator.cs": {
-    "mtime": 1793025951.423889,
-    "seen": 1793026571.8383706,
-    "ast_hash": "5f7211e2509a0f0ce8a4e27dd87b2f8d",
-    "semantic_hash": "5f7211e2509a0f0ce8a4e27dd87b2f8d"
+    "mtime": 1797334089.059078,
+    "seen": 1797334379.3160214,
+    "ast_hash": "7caee881e2c16a188ab668d6d01a2085",
+    "semantic_hash": ""
   },
   "Services/UiDialogs.cs": {
     "mtime": 1793086454.8876235,
@@ -276,9 +276,9 @@
     "semantic_hash": "d8f7162847b132d9b73644b8dd897585"
   },
   "_python/report_bridge.py": {
-    "mtime": 1794297822.8204975,
-    "seen": 1794298170.3553634,
-    "ast_hash": "c13034e243c68cce0154886f8fd3b311",
+    "mtime": 1797335584.6401167,
+    "seen": 1797337315.406442,
+    "ast_hash": "735dedd230605223c5966356b6291c24",
     "semantic_hash": ""
   },
   "install-prereqs.ps1": {
@@ -306,9 +306,9 @@
     "semantic_hash": ""
   },
   "README.md": {
-    "mtime": 1794297855.085737,
-    "seen": 1794298170.3554533,
-    "ast_hash": "177bbae634602e0fb2655e217cd91e7e",
+    "mtime": 1797335827.666718,
+    "seen": 1797337315.4066172,
+    "ast_hash": "e8897e783e532e247fb60dff0996dc3d",
     "semantic_hash": ""
   },
   "README.txt": {
@@ -330,9 +330,9 @@
     "semantic_hash": ""
   },
   "_python/templates/diff_report.html": {
-    "mtime": 1793025951.6713707,
-    "seen": 1793080699.1418905,
-    "ast_hash": "8035acdde9b48b159779699c899097dc",
+    "mtime": 1797335563.5327733,
+    "seen": 1797337315.406634,
+    "ast_hash": "b657e5127f0ff4140b115abd915517d0",
     "semantic_hash": ""
   },
   "_python/templates/git_diff_index.html": {
@@ -378,9 +378,9 @@
     "semantic_hash": ""
   },
   "version.txt": {
-    "mtime": 1796620994.6958637,
-    "seen": 1796621203.8687048,
-    "ast_hash": "096bdb0c9977fe17f94872f661d4e814",
+    "mtime": 1797338554.1364334,
+    "seen": 1797338821.6336603,
+    "ast_hash": "48ae4194a78b91542c1095828e367892",
     "semantic_hash": ""
   },
   "sfb-logo.png": {
@@ -414,10 +414,10 @@
     "semantic_hash": "1e7ed97beb6b2c2d2db4ac3c98a82721"
   },
   "Diff/DiaphoraParser.cs": {
-    "mtime": 1793025951.3219202,
-    "seen": 1793026571.837911,
-    "ast_hash": "b6f99b31d5dda42507904b1c34111224",
-    "semantic_hash": "b6f99b31d5dda42507904b1c34111224"
+    "mtime": 1797335503.5337162,
+    "seen": 1797337315.4060774,
+    "ast_hash": "2df6433a2b06ee33a3051649f36e8562",
+    "semantic_hash": ""
   },
   "Diff/DiaphoraService.cs": {
     "mtime": 1796047304.642722,
@@ -432,10 +432,10 @@
     "semantic_hash": "40e12a7c3f70a2671c82bf186f010413"
   },
   "Diff/DiffJsonEnricher.cs": {
-    "mtime": 1793025951.3259401,
-    "seen": 1793026571.837919,
-    "ast_hash": "1d94ff69addd6bee0bac52514885c699",
-    "semantic_hash": "1d94ff69addd6bee0bac52514885c699"
+    "mtime": 1797335508.3588808,
+    "seen": 1797337315.406091,
+    "ast_hash": "01b1faf650b08789156be419903beaf8",
+    "semantic_hash": ""
   },
   "Diff/DiffPairProcessor.cs": {
     "mtime": 1793025951.3269444,
@@ -588,10 +588,10 @@
     "semantic_hash": ""
   },
   "tests/IDABatchToolWinUI.Tests/DiffParserTests.cs": {
-    "mtime": 1793025951.4459019,
-    "seen": 1793026571.8385894,
-    "ast_hash": "c397ea497edcf61ac9461ecd7a575c06",
-    "semantic_hash": "c397ea497edcf61ac9461ecd7a575c06"
+    "mtime": 1797335655.0399363,
+    "seen": 1797337315.4065006,
+    "ast_hash": "efe9462566e084a735f136dc64ae2bfc",
+    "semantic_hash": ""
   },
   "tests/IDABatchToolWinUI.Tests/HexdumpDiffServiceTests.cs": {
     "mtime": 1793025951.4479468,
@@ -600,9 +600,9 @@
     "semantic_hash": "f70bb18fe42336e909792c6609dd80e2"
   },
   "tests/IDABatchToolWinUI.Tests/IDABatchToolWinUI.Tests.csproj": {
-    "mtime": 1796620952.8340633,
-    "seen": 1796621203.868606,
-    "ast_hash": "6b1fec265feed3db8ba98fe874c05126",
+    "mtime": 1797333476.5875154,
+    "seen": 1797333706.876918,
+    "ast_hash": "aa191048b06ecf2aabb7b0e6df0f9f2f",
     "semantic_hash": ""
   },
   "tests/IDABatchToolWinUI.Tests/InputScannerTests.cs": {
@@ -747,6 +747,30 @@
     "mtime": 1796620928.2733712,
     "seen": 1796621203.8686147,
     "ast_hash": "dffd8b1e95d8cf2366cd101cddb11e8a",
+    "semantic_hash": ""
+  },
+  "Services/IdaPackagesCheckState.cs": {
+    "mtime": 1797335622.192305,
+    "seen": 1797337315.4062774,
+    "ast_hash": "16836aef2c54ec66dddc2a2f75f1428a",
+    "semantic_hash": ""
+  },
+  "Services/IdaPythonEnvironment.cs": {
+    "mtime": 1797335713.3954177,
+    "seen": 1797337315.4062812,
+    "ast_hash": "0d6d16edcea69bd70bb1cb34297605d1",
+    "semantic_hash": ""
+  },
+  "scripts/check_ida_packages.py": {
+    "mtime": 1797335609.5600865,
+    "seen": 1797337315.406469,
+    "ast_hash": "efc08d8c83dd8e098740d094d3943868",
+    "semantic_hash": ""
+  },
+  "tests/IDABatchToolWinUI.Tests/IdaPythonEnvironmentTests.cs": {
+    "mtime": 1797333476.5886009,
+    "seen": 1797333706.8769205,
+    "ast_hash": "912206aac1cbd9bfb42b9e4143ff92a3",
     "semantic_hash": ""
   }
 }

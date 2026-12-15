@@ -10,7 +10,7 @@ public sealed record IdaPackageInfo(string Name, string? Version)
     public bool Installed => Version != null;
 }
 
-/// <summary>Результат проверки пакетов IDAPython через idat + check_ida_packages.py.</summary>
+/// <summary>Результат проверки пакетов Python (дифф-фазы Diaphora / IDAPython).</summary>
 public sealed record IdaPythonCheckResult(
     bool Ok,
     string? IdatPath,
@@ -28,12 +28,11 @@ public sealed record IdaPythonCheckResult(
 
 /// <summary>
 /// Проверка пакетов Python, нужных ML-эвристикам Diaphora
-/// (scripts/diaphora/requirements.txt), в интерпретаторе IDAPython.
-/// Запускает idat.exe -A -t -S"check_ida_packages.py" (пустая база, скрипт пишет
-/// результат в JSON: stdout idat при перенаправлении пуст). Установку недостающих
-/// приложение не выполняет - собирает готовую команду pip (BuildInstallCommand),
-/// которую пользователь запускает сам. Диалог с командой - в
-/// IdaPythonEnvironmentUi (UI-слой), сервис UI не трогает.
+/// (scripts/diaphora/requirements.txt), в интерпретаторе, которым реально
+/// выполняется дифф-фаза (AppConstants.PythonwPath - pythonw/python.exe).
+/// Дополнительно умеет проверять IDAPython (idat.exe -A -t -S...), если передан
+/// idat. Установку недостающих приложение не выполняет - собирает готовую
+/// команду pip (BuildInstallCommand), которую пользователь запускает сам.
 /// </summary>
 public static class IdaPythonEnvironment
 {
@@ -47,64 +46,90 @@ public static class IdaPythonEnvironment
     /// <summary>Путь к скрипту проверки: scripts\ рядом с exe приложения.</summary>
     public static string CheckScriptPath => Path.Combine(AppConstants.ScriptsDir, "check_ida_packages.py");
 
-    public static Task<IdaPythonCheckResult> CheckAsync(string idatPath, CancellationToken ct = default)
-        => Task.Run(() => Check(idatPath), ct);
+    public static Task<IdaPythonCheckResult> CheckAsync(string interpreterPath, CancellationToken ct = default)
+        => Task.Run(() => Check(interpreterPath), ct);
 
-    public static IdaPythonCheckResult Check(string idatPath)
+    /// <summary>
+    /// Проверить пакеты в интерпретаторе. Если это idat.exe - запуск через
+    /// IDAPython (idat -A -t -S скрипт), иначе (pythonw/python.exe) - обычный
+    /// запуск скрипта этим интерпретатором (именно так работает дифф Diaphora).
+    /// </summary>
+    public static IdaPythonCheckResult Check(string interpreterPath)
     {
-        if (!File.Exists(idatPath))
-            return new IdaPythonCheckResult(false, idatPath, null, null, null,
-                EmptyPackages(), "idat.exe не найден");
+        interpreterPath = ResolveInterpreter(interpreterPath);
+        var isIdat = Path.GetFileName(interpreterPath)
+            .StartsWith("idat", StringComparison.OrdinalIgnoreCase);
+
+        if (!File.Exists(interpreterPath))
+            return new IdaPythonCheckResult(false, interpreterPath, null, null, null,
+                EmptyPackages(), "Интерпретатор не найден: " + interpreterPath);
         if (!File.Exists(CheckScriptPath))
-            return new IdaPythonCheckResult(false, idatPath, null, null, null,
+            return new IdaPythonCheckResult(false, interpreterPath, null, null, null,
                 EmptyPackages(), "Скрипт проверки не найден (scripts\\check_ida_packages.py)");
 
-        var jsonPath = Path.Combine(Path.GetTempPath(), $"idabatchtool_idaenv_{Guid.NewGuid():N}.json");
-        var logPath = Path.Combine(Path.GetTempPath(), $"idabatchtool_idaenv_{Guid.NewGuid():N}.log");
+        var jsonPath = Path.Combine(Path.GetTempPath(), $"idabatchtool_pyenv_{Guid.NewGuid():N}.json");
+        var logPath = Path.Combine(Path.GetTempPath(), $"idabatchtool_pyenv_{Guid.NewGuid():N}.log");
         try
         {
             var psi = new ProcessStartInfo
             {
-                FileName = idatPath,
+                FileName = interpreterPath,
                 UseShellExecute = false,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
                 CreateNoWindow = true,
             };
-            // -t: пустая база без входного файла (проверке базы не нужны);
-            // без кавычек внутри -S - ArgumentList сам экранирует (см. DiaphoraService).
-            psi.ArgumentList.Add("-A");
-            psi.ArgumentList.Add("-t");
-            psi.ArgumentList.Add($"-S\"{CheckScriptPath}\" out=\"{jsonPath}\"");
-            psi.ArgumentList.Add($"-L{logPath}");
+            if (isIdat)
+            {
+                // -t: пустая база без входного файла (проверке базы не нужны);
+                // без кавычек внутри -S - ArgumentList сам экранирует (см. DiaphoraService).
+                psi.ArgumentList.Add("-A");
+                psi.ArgumentList.Add("-t");
+                psi.ArgumentList.Add($"-S\"{CheckScriptPath}\" out=\"{jsonPath}\"");
+                psi.ArgumentList.Add($"-L{logPath}");
+            }
+            else
+            {
+                psi.ArgumentList.Add(CheckScriptPath);
+                psi.ArgumentList.Add($"out={jsonPath}");
+            }
 
             using var proc = Process.Start(psi);
             if (proc == null)
-                return new IdaPythonCheckResult(false, idatPath, null, null, null,
-                    EmptyPackages(), "idat.exe не запустился");
+                return new IdaPythonCheckResult(false, interpreterPath, null, null, null,
+                    EmptyPackages(), "Не удалось запустить интерпретатор");
             if (!proc.WaitForExit(CheckTimeout))
             {
                 try { proc.Kill(entireProcessTree: true); } catch { /* уже завершён */ }
-                return new IdaPythonCheckResult(false, idatPath, null, null, null,
-                    EmptyPackages(), "IDA не ответила за отведённое время");
+                return new IdaPythonCheckResult(false, interpreterPath, null, null, null,
+                    EmptyPackages(), "Проверка не ответила за отведённое время");
             }
 
             if (!File.Exists(jsonPath))
-                return new IdaPythonCheckResult(false, idatPath, null, null, null,
+                return new IdaPythonCheckResult(false, interpreterPath, null, null, null,
                     EmptyPackages(), "Скрипт не записал результат (см. лог " + logPath + ")");
 
-            return ParseResult(File.ReadAllText(jsonPath), idatPath);
+            return ParseResult(File.ReadAllText(jsonPath), interpreterPath);
         }
         catch (Exception e)
         {
-            return new IdaPythonCheckResult(false, idatPath, null, null, null,
-                EmptyPackages(), "Ошибка запуска IDA: " + e.Message);
+            return new IdaPythonCheckResult(false, interpreterPath, null, null, null,
+                EmptyPackages(), "Ошибка запуска интерпретатора: " + e.Message);
         }
         finally
         {
             TryDelete(jsonPath);
             TryDelete(logPath);
         }
+    }
+
+    /// <summary>Абсолютный путь: «pythonw.exe» из PATH раскрывается через PATH.</summary>
+    private static string ResolveInterpreter(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return path;
+        if (Path.IsPathFullyQualified(path)) return path;
+        var found = PythonHelper.FindOnPath(path);
+        return found ?? path;
     }
 
     /// <summary>Разбор JSON, записанного check_ida_packages.py. Отдельный метод - для юнит-тестов.</summary>
@@ -149,6 +174,10 @@ public static class IdaPythonEnvironment
         }
     }
 
+    /// <summary>Результат «проверка не выполнена» (для внешних обработчиков ошибок запуска).</summary>
+    public static IdaPythonCheckResult FailResult(string? idatPath, string error)
+        => Fail(idatPath, error);
+
     private static IdaPythonCheckResult Fail(string? idatPath, string error)
         => new(false, idatPath, null, null, null, EmptyPackages(), error);
 
@@ -157,9 +186,9 @@ public static class IdaPythonEnvironment
 
     /// <summary>
     /// Готовая команда pip для ручной установки недостающих пакетов в интерпретатор
-    /// IDAPython: «"C:\...\python.exe" -m pip install pkg1 pkg2 ...». Путь в кавычках
-    /// (Program Files с пробелами), имена пакетов - как в requirements.txt.
-    /// Установку приложение не выполняет - команду запускает пользователь.
+    /// Python (дифф-фазы Diaphora): «"C:\...\python.exe" -m pip install pkg1 pkg2 ...».
+    /// Путь в кавычках (Program Files с пробелами), имена пакетов - как в
+    /// requirements.txt. Установку приложение не выполняет - команду запускает пользователь.
     /// </summary>
     public static string BuildInstallCommand(IReadOnlyList<string> packages, string pythonExe)
     {

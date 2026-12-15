@@ -150,12 +150,44 @@
                 </StackPanel>
             </Border>
 
-            <!-- Пакеты IDAPython (Diaphora): проверка при открытии вкладки,
-                 при нехватке пакетов - инфобар-ворнинг с готовой pip-командой -->
+            <!-- Пакеты Python для Diaphora (ML): проверка при открытии вкладки,
+                 при нехватке пакетов - предупреждение с готовой pip-командой -->
             <Border Grid.Row="6" Style="{StaticResource GroupBoxStyle}">
                 <StackPanel Spacing="6">
+                    <TextBlock Text="Пакеты Python для Diaphora (ML)" Style="{StaticResource GroupHeaderStyle}" />
+
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <ProgressRing x:Name="IdaPackagesProgress" Width="16" Height="16"
+                                      IsActive="False" VerticalAlignment="Center" />
+                        <TextBlock x:Name="IdaPackagesStatusText" Text="Статус: не проверено"
+                                   TextWrapping="Wrap" FontSize="11" VerticalAlignment="Center" />
+                    </StackPanel>
+
+                    <StackPanel x:Name="IdaPackagesListPanel" Spacing="3" Visibility="Collapsed" />
+
                     <InfoBar x:Name="IdaPackagesInfoBar" IsOpen="False" IsClosable="False"
                              Severity="Warning" />
+
+                    <StackPanel x:Name="IdaPackagesCommandPanel" Spacing="4" Visibility="Collapsed">
+                        <TextBlock Text="Установите недостающие пакеты в интерпретатор Python, которым выполняется сравнение Diaphora (выполните команду вручную):"
+                                   TextWrapping="Wrap" FontSize="10"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <Grid ColumnSpacing="6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="IdaPackagesCommandTextBox" Grid.Column="0"
+                                     IsReadOnly="True" TextWrapping="Wrap"
+                                     FontFamily="Consolas" FontSize="11" />
+                            <Button x:Name="CopyIdaPackagesCommandButton" Grid.Column="1"
+                                    Content="Копировать" MinWidth="90" Padding="8,4"
+                                    VerticalAlignment="Top" />
+                        </Grid>
+                    </StackPanel>
+
+                    <Button x:Name="RecheckIdaPackagesButton" Content="Проверить снова"
+                            HorizontalAlignment="Right" MinWidth="120" Padding="12,4" />
                 </StackPanel>
             </Border>
 

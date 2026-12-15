@@ -255,7 +255,6 @@
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="*" />
-                            <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
 
                         <Grid Grid.Row="0" ColumnSpacing="8">
@@ -366,10 +365,6 @@
                                 </StackPanel>
                             </ScrollViewer>
                         </Border>
-
-                        <TextBlock Grid.Row="3" FontSize="10" TextWrapping="Wrap"
-                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                   Text="PID - последний запущенный для пары процесс (idat.exe, bindiff.exe, pythonw); CPU - доля одного ядра, память и потоки ОС опрашиваются дважды в секунду. Пульс Diaphora показывается в колонке Diaphora. Активные пары - вверху таблицы; разделитель между блоками перетаскивается." />
                     </Grid>
                 </Border>
             </Grid>

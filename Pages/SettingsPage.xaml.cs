@@ -38,8 +38,11 @@ public sealed partial class SettingsPage : Page
 
         CheckManPagesButton.Click += (_, _) => RunSafe(CheckManPagesAsync(showPopup: true));
 
+        RecheckIdaPackagesButton.Click += (_, _) => RecheckIdaPackages();
+        CopyIdaPackagesCommandButton.Click += (_, _) => CopyIdaPackagesCommand();
+
         // Пакеты IDAPython: единоразовая фоновая проверка при первом открытии
-        // вкладки; результат - инфобар-ворнинг с pip-командой (если чего-то нет).
+        // вкладки; результат - блок со статусом, списком пакетов и pip-командой.
         StartIdaPackagesCheck();
 
         // Актуальность версии: результат может прийти уже после открытия
@@ -410,63 +413,129 @@ public sealed partial class SettingsPage : Page
 
     /// <summary>Единоразовая проверка на всё приложение: idat запускается с пустой
     /// базой и скриптом check_ida_packages.py (до минуты), поэтому при каждом
-    /// открытии вкладки не повторяется - см. IdaPackagesCheckState.</summary>
+    /// открытии вкладки не повторяется - см. IdaPackagesCheckState. Подписка и
+    /// показ состояния выполняются всегда: результат мог быть получен ещё в
+    /// прошлый заход на вкладку.</summary>
     private void StartIdaPackagesCheck()
     {
-        if (IdaPackagesCheckState.Start()) return;
-
-        // Результат может прийти после закрытия вкладки - инфобар трогаем,
-        // только если страница ещё подписана.
+        // Результат может прийти после закрытия вкладки - блок трогаем,
+        // только пока страница подписана (повторная подписка безопасна).
+        IdaPackagesCheckState.Changed -= OnIdaPackagesCheckChanged;
         IdaPackagesCheckState.Changed += OnIdaPackagesCheckChanged;
         Unloaded += (_, _) => IdaPackagesCheckState.Changed -= OnIdaPackagesCheckChanged;
+
+        IdaPackagesCheckState.Start();
+        ApplyIdaPackagesState();
+    }
+
+    private void RecheckIdaPackages()
+    {
+        // Перепроверяем интерпретатор Python, которым реально идёт дифф-фаза
+        // Diaphora (AppConstants.PythonwPath) - например, после установки пакетов.
+        IdaPackagesCheckState.Start(force: true);
         ApplyIdaPackagesState();
     }
 
     private void OnIdaPackagesCheckChanged()
     {
-        // Событие приходит из фонового потока - инфобар трогаем в UI-потоке.
+        // Событие приходит из фонового потока - блок трогаем в UI-потоке.
         DispatcherQueue.TryEnqueue(ApplyIdaPackagesState);
     }
 
     private void ApplyIdaPackagesState()
     {
+        var checking = IdaPackagesCheckState.IsRunning;
         var result = IdaPackagesCheckState.Result;
-        if (result == null)
-        {
-            IdaPackagesInfoBar.IsOpen = false;
-            return;
-        }
 
-        if (result.AllInstalled)
+        IdaPackagesProgress.IsActive = checking;
+        IdaPackagesProgress.Visibility = checking ? Visibility.Visible : Visibility.Collapsed;
+        RecheckIdaPackagesButton.IsEnabled = !checking;
+        IdaPackagesInfoBar.IsOpen = false;
+        IdaPackagesCommandPanel.Visibility = Visibility.Collapsed;
+        IdaPackagesListPanel.Children.Clear();
+        IdaPackagesListPanel.Visibility = Visibility.Collapsed;
+
+        if (checking || result == null)
         {
-            // Всё на месте - блок молчит: ворнинг без причины не нужен.
-            IdaPackagesInfoBar.IsOpen = false;
+            IdaPackagesStatusText.Text = "Проверка пакетов Python для Diaphora…";
             return;
         }
 
         if (result.Error != null || result.PythonPath == null)
         {
-            // IDA не найдена/не ответила - нейтральное информационное сообщение
-            // (не ворнинг: это не отсутствие пакетов, а среда не проверяется).
-            IdaPackagesInfoBar.IsOpen = true;
-            IdaPackagesInfoBar.Severity = InfoBarSeverity.Informational;
-            IdaPackagesInfoBar.Title = "Пакеты IDAPython не проверены";
-            IdaPackagesInfoBar.Message = result.Error ?? "Неизвестная ошибка.";
+            // Проверка среды не выполнена - показываем причину без ворнинга.
+            IdaPackagesStatusText.Text =
+                "Проверка не выполнена: " + (result.Error ?? "неизвестная ошибка") + ". " +
+                "Проверьте, что Python (pythonw.exe) доступен в PATH, и нажмите «Проверить снова».";
             return;
         }
 
+        var env = string.IsNullOrWhiteSpace(result.PythonPath)
+            ? $"Python {(string.IsNullOrWhiteSpace(result.PythonVersion) ? "н/д" : result.PythonVersion)}"
+            : $"Python {(string.IsNullOrWhiteSpace(result.PythonVersion) ? "н/д" : result.PythonVersion)} ({result.PythonPath})";
         var missing = result.Missing.Select(p => p.Name).ToList();
+
+        IdaPackagesStatusText.Text = result.AllInstalled
+            ? $"Все пакеты установлены ({env})."
+            : $"Не установлены: {string.Join(", ", missing)} ({env}).";
+
+        // Построчный список пакетов: зелёная галочка/предупреждение + версия.
+        foreach (var pkg in result.Packages)
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+            row.Children.Add(new TextBlock
+            {
+                Text = pkg.Installed ? "✅" : "⚠️",
+                FontSize = 11,
+                VerticalAlignment = VerticalAlignment.Center,
+            });
+            row.Children.Add(new TextBlock
+            {
+                Text = pkg.Installed ? $"{pkg.Name} — {pkg.Version}" : $"{pkg.Name} — не установлен",
+                FontSize = 11,
+                VerticalAlignment = VerticalAlignment.Center,
+            });
+            IdaPackagesListPanel.Children.Add(row);
+        }
+        IdaPackagesListPanel.Visibility = Visibility.Visible;
+
+        if (result.AllInstalled) return;
+
         IdaPackagesInfoBar.IsOpen = true;
         IdaPackagesInfoBar.Severity = InfoBarSeverity.Warning;
-        IdaPackagesInfoBar.Title = "Diaphora: не хватает пакетов Python в IDA";
+        IdaPackagesInfoBar.Title = "Diaphora: не хватает пакетов Python (ML)";
         IdaPackagesInfoBar.Message =
-            "В питоне IDA (IDAPython) не установлены пакеты " +
-            string.Join(", ", missing) + ". " +
             "Diaphora запустится и выполнит сопоставление функций обычными эвристиками, " +
             "но ML-сопоставление (вкладки «ML matches» и «Best matches» по обученной модели) " +
-            "работать не будет.\n" +
-            "Установите их вручную командой (интерпретатор IDAPython подставлен):\n" +
+            "работать не будет.";
+
+        IdaPackagesCommandTextBox.Text =
             IdaPythonEnvironment.BuildInstallCommand(missing, result.PythonPath);
+        IdaPackagesCommandPanel.Visibility = Visibility.Visible;
+    }
+
+    private void CopyIdaPackagesCommand()
+    {
+        var text = IdaPackagesCommandTextBox.Text;
+        if (string.IsNullOrWhiteSpace(text)) return;
+        try
+        {
+            var package = new Windows.ApplicationModel.DataTransfer.DataPackage();
+            package.SetText(text);
+            Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(package);
+            CopyIdaPackagesCommandButton.Content = "Скопировано";
+            _ = ResetCopyButtonAsync();
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("Копирование команды pip", ex);
+        }
+    }
+
+    private async Task ResetCopyButtonAsync()
+    {
+        await Task.Delay(2000);
+        DispatcherQueue.TryEnqueue(() => CopyIdaPackagesCommandButton.Content = "Копировать");
     }
 
     /// <summary>Запуск задачи страницы: исключение пишется в AppLog, а не роняет

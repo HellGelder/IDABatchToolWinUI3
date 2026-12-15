@@ -282,6 +282,11 @@ public static class DiffJsonEnricher
             .Where(m => Convert.ToString(m.GetValue("source")) == "diaphora").ToList<object?>();
         data["diaphora_matched_count"] = kept
             .Count(m => Convert.ToString(m.GetValue("source")) is "diaphora" or "both");
+        // ML-разметка Diaphora пересчитывается вместе с остальными счётчиками
+        // после отбрасывания псевдофункций.
+        data["diaphora_ml_matched_count"] = kept
+            .Count(m => Convert.ToString(m.GetValue("source")) is "diaphora" or "both"
+                        && m.GetValue("ml_match") is true);
 
         var matchedPrimary = kept
             .Select(m => Convert.ToString(m.GetValue("address1")) ?? "")
